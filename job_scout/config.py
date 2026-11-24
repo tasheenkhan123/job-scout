@@ -13,6 +13,9 @@ LLM_BASE_URL = os.getenv("LLM_BASE_URL", "")
 LLM_API_KEY = os.getenv("LLM_API_KEY", "")
 LLM_MODEL = os.getenv("LLM_MODEL", "")
 
+# Where the SQLite database file lives (gitignored: *.db).
+DB_PATH = os.getenv("DB_PATH", "data/job_scout.db")
+
 
 def check_llm_settings() -> None:
     """Fail early with a clear message instead of a confusing error deep inside the library."""

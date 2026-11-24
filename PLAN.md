@@ -28,7 +28,7 @@
 - **Done when:** one script calls the LLM and prints a response.
 - **Concepts:** virtual environments, dependency management, secrets and env vars, project structure, git basics
 
-### [ ] Phase 1: Company finder
+### [x] Phase 1: Company finder
 **Goal:** city + domain → a clean, de-duplicated list of small and mid-sized companies in the database.
 - Source config file (set up once, reused for every search)
 - One adapter per source with a shared interface: `find_companies(city, domain) -> list[Company]`

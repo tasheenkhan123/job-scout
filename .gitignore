@@ -7,6 +7,7 @@ venv/
 __pycache__/
 *.pyc
 
-# Local data
+# Local data (database + cached API answers)
+data/
 *.db
 chroma/

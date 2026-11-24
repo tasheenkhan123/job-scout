@@ -1,0 +1,58 @@
+# Source config for the company finder (Phase 1). Set up once, reused for every search.
+# Read by job_scout/companies/settings.py. TOML is like a cleaner .ini file; Python reads it built in.
+
+# Which adapters run, in this order. Earlier sources win when two disagree on a name.
+enabled = ["osm", "llm"]
+
+# Sent with every HTTP request. Public APIs (OpenStreetMap) require an honest, identifying User-Agent.
+user_agent = "job-scout-learning-project/0.1 (personal job-search tool)"
+
+[osm]
+# Public Overpass servers, tried in order. They are free and often overloaded (502 / timeouts),
+# so we retry with exponential backoff and move to the next server.
+overpass_endpoints = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+]
+nominatim_url = "https://nominatim.openstreetmap.org/search"
+timeout_seconds = 180
+max_attempts = 6
+cache_days = 7  # office locations change slowly; re-runs reuse the saved answer instead of hitting the servers
+
+# industry -> OpenStreetMap tags to search for. Unknown industries return nothing from OSM.
+# (Tag reference: https://wiki.openstreetmap.org/wiki/Key:office)
+[osm.industry_tags]
+software = ["office=it", "office=software"]
+it = ["office=it", "office=software"]
+telecom = ["office=telecommunication"]
+research = ["office=research"]
+
+[llm]
+how_many = 40  # companies to ask for per angle
+max_tokens = 8000  # gpt-oss "thinks" before answering, and that thinking counts too
+# Each angle is one LLM call. Different angles surface different companies.
+angles = [
+    "product companies and startups",
+    "software services, consultancies and agencies",
+]
+
+[filter]
+# Always dropped, whatever the LLM says (big companies, or hosts that aren't a company's own site).
+blocklist = [
+    "google.com", "microsoft.com", "amazon.com", "amazon.in", "ibm.com", "oracle.com",
+    "infosys.com", "wipro.com", "tcs.com", "hcltech.com", "accenture.com", "capgemini.com",
+    "cognizant.com", "techmahindra.com", "bosch-india-software.com", "bosch.com",
+    "americanexpress.com", "americanexpress.co.in", "grab.com", "flipkart.com", "sap.com",
+    # not company websites: social profiles, link pages, parked/for-sale domains
+    "linkedin.com", "facebook.com", "instagram.com", "twitter.com", "x.com", "linktr.ee",
+    "hugedomains.com", "sedo.com", "dan.com", "afternic.com", "godaddy.com",
+]
+# The LLM estimates employee counts; these thresholds turn the number into a size.
+small_below = 200
+mid_below = 1000
+drop_sizes = ["large"]  # "unknown" is KEPT on purpose: small firms are often the ones the LLM doesn't know
+
+[verify]
+timeout_seconds = 10
+parallel_checks = 16

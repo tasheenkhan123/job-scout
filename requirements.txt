@@ -2,3 +2,5 @@
 # Install with:  python -m pip install -r requirements.txt
 openai==3.57.0        # client for any OpenAI-compatible API (Groq, Gemini, Ollama, ...)
 python-dotenv==1.2.4  # loads settings from the .env file
+pydantic==2.14.4      # typed models + validation (Company, LLM JSON replies); openai needs it too
+requests==2.34.2      # plain HTTP: OpenStreetMap APIs and checking company websites
