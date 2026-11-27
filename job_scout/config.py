@@ -13,8 +13,17 @@ LLM_BASE_URL = os.getenv("LLM_BASE_URL", "")
 LLM_API_KEY = os.getenv("LLM_API_KEY", "")
 LLM_MODEL = os.getenv("LLM_MODEL", "")
 
+# The provider's rate limits, so we can pace ourselves instead of hitting them.
+# Defaults are Groq's free tier for openai/gpt-oss-120b (read from its x-ratelimit-* headers).
+LLM_MAX_REQUESTS_PER_MIN = int(os.getenv("LLM_MAX_REQUESTS_PER_MIN", "30"))
+LLM_MAX_TOKENS_PER_MIN = int(os.getenv("LLM_MAX_TOKENS_PER_MIN", "8000"))
+LLM_MAX_ATTEMPTS = int(os.getenv("LLM_MAX_ATTEMPTS", "6"))  # 1 try + 5 retries
+
 # Where the SQLite database file lives (gitignored: *.db).
 DB_PATH = os.getenv("DB_PATH", "data/job_scout.db")
+
+# Where Chroma (the vector database) saves its files (gitignored: data/).
+CHROMA_PATH = os.getenv("CHROMA_PATH", "data/chroma")
 
 
 def check_llm_settings() -> None:

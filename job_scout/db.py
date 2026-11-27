@@ -25,6 +25,30 @@ CREATE TABLE IF NOT EXISTS companies (
     first_seen  TEXT NOT NULL,      -- set once, never overwritten
     last_seen   TEXT NOT NULL       -- updated on every run that finds it
 );
+
+-- Phase 2a: the clean text of every crawled page. Kept so we can re-run extraction
+-- (or Phase 2b's agent) without crawling again, and so every quote can be re-checked.
+CREATE TABLE IF NOT EXISTS pages (
+    url        TEXT PRIMARY KEY,
+    domain     TEXT NOT NULL REFERENCES companies(domain),
+    page_type  TEXT NOT NULL,       -- home / about / products / clients / careers / contact
+    title      TEXT,
+    text       TEXT NOT NULL,
+    fetched_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS pages_by_domain ON pages(domain);
+
+-- Phase 2a: one profile per company. The facts are JSON (CompanyProfile in
+-- research/profile.py) because they're nested lists we always read as a whole.
+CREATE TABLE IF NOT EXISTS profiles (
+    domain        TEXT PRIMARY KEY REFERENCES companies(domain),
+    site_ok       INTEGER NOT NULL,  -- 1 = this website really is the company's (code checks + LLM verdict)
+    site_flags    TEXT,              -- why not, '; '-separated
+    profile_json  TEXT,              -- NULL when we didn't spend an LLM call (site blocked / unreadable)
+    facts_kept    INTEGER NOT NULL DEFAULT 0,
+    facts_dropped INTEGER NOT NULL DEFAULT 0,  -- failed the grounding check
+    researched_at TEXT NOT NULL
+);
 """
 
 # ON CONFLICT ... DO UPDATE is SQLite's "upsert": insert, or update if the key exists.
@@ -86,6 +110,47 @@ def upsert_companies(conn: sqlite3.Connection, companies: list[Company]) -> tupl
             else:
                 new += 1
     return new, updated
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def get_company(conn: sqlite3.Connection, domain: str) -> sqlite3.Row | None:
+    return conn.execute("SELECT * FROM companies WHERE domain = ?", (domain,)).fetchone()
+
+
+def save_pages(conn: sqlite3.Connection, domain: str, pages: list) -> None:
+    """Replace this company's pages with the latest crawl (old pages we no longer picked
+    would otherwise linger). One transaction, so a crash never leaves half a crawl."""
+    now = _now()
+    with conn:
+        conn.execute("DELETE FROM pages WHERE domain = ?", (domain,))
+        conn.executemany(
+            "INSERT OR REPLACE INTO pages (url, domain, page_type, title, text, fetched_at) VALUES (?, ?, ?, ?, ?, ?)",
+            [(p.url, domain, p.page_type, p.title, p.text, now) for p in pages],
+        )
+
+
+def save_profile(
+    conn: sqlite3.Connection, domain: str, site_ok: bool, flags: list[str],
+    profile_json: str | None, kept: int, dropped: int,
+) -> None:
+    """Upsert: researching a company again replaces its profile (idempotent, like companies)."""
+    with conn:
+        conn.execute(
+            """INSERT INTO profiles (domain, site_ok, site_flags, profile_json, facts_kept, facts_dropped, researched_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(domain) DO UPDATE SET
+                 site_ok = excluded.site_ok, site_flags = excluded.site_flags,
+                 profile_json = excluded.profile_json, facts_kept = excluded.facts_kept,
+                 facts_dropped = excluded.facts_dropped, researched_at = excluded.researched_at""",
+            (domain, int(site_ok), "; ".join(flags) or None, profile_json, kept, dropped, _now()),
+        )
+
+
+def researched_domains(conn: sqlite3.Connection) -> set[str]:
+    return {r["domain"] for r in conn.execute("SELECT domain FROM profiles")}
 
 
 def list_companies(

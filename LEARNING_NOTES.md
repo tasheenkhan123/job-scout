@@ -23,6 +23,13 @@ _What it does, who it's for, the tech stack, in 3–4 sentences._
 | Interface | `typing.Protocol` for `Source` | Any class with `name` + `find_companies` fits, no inheritance | Abstract base class (stricter, more ceremony) |
 | Website checks | `requests` + `ThreadPoolExecutor` (16 at once) | I/O-bound: threads overlap the waiting; ~16x faster than one by one | `asyncio` + async client (scales further, more complex), multiprocessing (for CPU-bound work) |
 | Overpass reliability | Retry with exponential backoff across 3 mirrors + 7-day disk cache | Free servers are often "at capacity"; office data changes slowly | Own Overpass server (overkill) |
+| LLM rate limits (2a) | Own sliding-window throttle (30 req + 8,000 tokens/min) + own retry loop (exponential backoff + jitter, honours Retry-After); SDK retries off | I can explain every line; one place owns retries | `tenacity` library, SDK's built-in retries only, token bucket |
+| HTML → text (2a) | `trafilatura`, falling back to BeautifulSoup `get_text()` when it returns < 300 chars | Drops menus/footers = fewer wasted tokens | BeautifulSoup only (noisy), html2text/Markdown (noisy) |
+| Crawl scope (2a) | Homepage links on the same site matching keywords (path beats link text), ≤ 1 per type, ≤ 7 pages | Finds pages that really exist | Guessing paths (404s), sitemap.xml (missing or huge), LLM picks links (= Phase 2b agent) |
+| Wrong-site check (2a) | Code: name on page + spam words (blocks the LLM call) **and** LLM verdict in the same extraction call; both must pass | Code is free and catches hijacked domains; only meaning catches same-name companies (Zeta) | Code only (misses Zeta), LLM only (pays for spam pages) |
+| Grounding (2a) | Each fact = value + source_url + exact quote; code checks the quote is on that page (85% fuzzy tolerance), emails/phones checked exactly | Facts are verifiable; hallucinated ones are dropped automatically | Trust the LLM's source, LLM-as-judge (costs another call) |
+| Embedding model (2a) | Chroma's default `all-MiniLM-L6-v2` (local ONNX) behind one `embedder()` function | Nothing to install or run; Ollama installer needs my sudo password | Ollama `nomic-embed-text` (better, a server to run), sentence-transformers (PyTorch), hosted API |
+| Chroma setup (2a) | Embedded `PersistentClient` in `data/chroma/`, one collection, metadata per chunk, IDs `<url>#<n>` | No server; idempotent re-indexing | Client–server, in-memory, one collection per company |
 
 ## Concepts and terms
 ### Working with Claude
@@ -60,6 +67,27 @@ _What it does, who it's for, the tech stack, in 3–4 sentences._
 - **Concurrency for I/O:** threads overlap *waiting* (network). Python's GIL only blocks parallel *CPU* work, so threads are fine here.
 - **Naming clash:** "domain" meant both business area and web domain, so the code calls the business one `industry`.
 
+### Phase 2a: company research (fixed pipeline)
+- **Rate limits, measured:** Groq tells you your limits in response headers (`x-ratelimit-limit-tokens: 8000`, `...-requests: 1000`). Free tier for gpt-oss-120b = 1,000 requests/day and **8,000 tokens/minute**. Tokens/minute is the real bottleneck, not requests.
+- **Throttling vs backoff:** throttling = *prevention* (pace yourself under the limit); backoff = *recovery* (after a 429, wait longer each time). Use both.
+- **Sliding-window rate limiter:** remember (time, tokens) of every call in the last 60 s; before a new call, wait until it fits. Estimate the prompt first (~4 chars per token), then record the real count the provider reports. Alternative: token bucket (tokens refill at a steady rate).
+- **Retryable vs not:** retry 429 / network errors / 5xx (about *timing*); never retry 400 / 401 / 413 (the same request fails the same way).
+- **Jitter:** a little randomness added to the backoff wait, so clients that failed together don't retry together (the "thundering herd").
+- **Retry-After header:** the server tells you how long to wait; trust it over your own guess. If it says hours, it's a daily limit: fail fast with a clear message.
+- **Hidden retries:** the `openai` client retries twice by default. Stacked under our own loop, 1 attempt could become 3 requests. Set `max_retries=0` and own the logic in one place.
+- **robots.txt:** a site's public "rules for bots" file (which paths not to crawl, sometimes a `Crawl-delay`). Not enforced by anything, it's etiquette and often a legal/ToS signal. Python's `urllib.robotparser` reads it.
+- **Polite crawling:** one site at a time, a pause between requests to the same site, an honest User-Agent, and a size cap per page.
+- **Boilerplate removal (trafilatura):** keeps a page's main content and drops menus, footers and cookie banners, saving tokens. Risk: it can drop useful bits (footer email, legal name), so we keep the full text separately for checks.
+- **Mojibake / character encoding:** text decoded with the wrong encoding turns UTF-8 into junk like `ð¥`. Bytes are only text once you know the encoding.
+- **Structured output + grounding:** the LLM fills a Pydantic schema where every fact has `source_url` + an exact `quote`; *our code* checks the quote is on that page and drops facts that fail. Grounding proves the words exist, not that the model *interpreted* them right (Zeta's "tech stack: NVIDIA Nemotron" came from a news headline).
+- **Token budget:** cap the text per page and per company so prompt + reply fit the per-minute limit (about 18,000 chars ≈ 4,500 tokens).
+- **Embedding:** text → a list of numbers where similar meanings are close together, like GPS coordinates for meaning. Changing the model means re-embedding everything (different "maps").
+- **Chunking:** cut pages into ~800-character pieces with ~150 characters of **overlap**, so a search returns the relevant paragraph and a fact on a boundary isn't split. Chunk size is limited by what the embedding model can read (~256 tokens for MiniLM).
+- **Contextual chunk header:** prefix each chunk with "Company X (careers page):" so a chunk saying "we use Kafka" still says *whose* Kafka.
+- **Vector database (Chroma):** stores chunks + vectors + metadata, and finds the nearest vectors to a query (cosine distance). Metadata filters (`where={"domain": ...}`) limit a search to one company.
+- **RAG (retrieval-augmented generation):** search the knowledge base for relevant chunks, then give them to the LLM to answer. Phase 3 will use this to write emails.
+- **Pip dependency backtracking:** when the newest versions of packages don't fit together, pip tries older versions one by one, which can take many minutes. Pinning versions in `requirements.txt` avoids it next time.
+
 ## Bugs and challenges solved
 - **Phase 0: `ImportError: DLL load failed ... An Application Control policy has blocked this file`.**
   Symptom: importing `anthropic` crashed inside `pydantic_core`. Process: the traceback ended at a native `.pyd`, so this was the OS refusing to load a binary, not a Python bug. Checked the registry: Windows **Smart App Control** is on (enforcing). Compared signatures: Python's own `_ssl.pyd` is `Valid`, `_pydantic_core...pyd` is `NotSigned`. Cause: Smart App Control blocks unsigned native code without good reputation. Fix: run Python inside **WSL2** (Ubuntu), where SAC doesn't apply, instead of turning off a security feature. Code stays in the Windows folder; the venv lives in Linux at `~/.venvs/job-scout`.
@@ -71,8 +99,17 @@ _What it does, who it's for, the tech stack, in 3–4 sentences._
 - **Phase 1: LLM said "unknown" size even for famous companies.** Process: printed the raw reply for 5 known companies → valid JSON, but `null` for CRED and Exotel, so parsing was fine and the *prompt* was the cause: "Do not guess wildly; null is fine" made the model abstain. Fix: ask for "a rough best estimate, null ONLY if never heard of it". Lesson: models follow cautionary wording very literally; debug by looking at the raw output before changing code.
 - **Phase 1: Overpass (OpenStreetMap) kept failing.** 502 "at capacity" and timeouts on 3 servers. Process: sent a tiny one-node query to separate "query too heavy" from "server down" → main server answered after ~38s, so it was load, not our query. Fix: retry with exponential backoff across mirrors (succeeded on the 4th attempt) + 7-day disk cache. Also fixed my own bug: the loop slept 40s even after the last attempt.
 
+- **Phase 2a: my fact checker threw away TRUE facts (my STAR story).**
+  Short version: "My fact-checker was too strict and threw away true facts, so I made it handle small copying differences, then tested that it still caught fake ones."
+  Situation: the LLM gives each fact an exact quote; my code checks the quote is on the page. Task: on a test batch it dropped 5 of 13 facts for Exotel. Action: compared each dropped quote with the page. Most were true: the model skipped words with "...", used a non-breaking hyphen (looks like "-", different character), or wrapped a real email in a made-up sentence. Fix: split quotes at "..." and check every piece, normalise look-alike characters, check emails/phones by value. Then tests that MUST still fail (invented quote, invented email, "..." with one fake piece). Result: Exotel 5 → 0 dropped (found Swiggy, Uber), Codemancers 4 → 0; the fakes were still caught. Lesson: a checker can fail in two directions.
+- **Phase 2a: garbled text `ð¥` (mojibake).** The server didn't say its encoding, so `requests` assumed Latin-1 and UTF-8 emoji turned into junk. Fix: try UTF-8 first when no charset is given.
+- **Phase 2a: products read from the Terms of Service.** The keyword "service" matched `terms-of-service`. Fix: skip legal/login paths; path beats link text; ignore long link texts.
+- **Phase 2a: "exit code 255" that wasn't a failure.** I cut the output with `Select-Object -First 6`, which kills the program mid-print. Re-ran alone: exit 0, no errors. Lesson: an exit code says *that* it ended badly, not *why*; change one thing at a time.
+- **Phase 2a: pip took 40+ minutes on chromadb.** Resolver backtracking + ~140 KB/s connection. Killed it, reran with visible output, measured the speed. Lesson: pin versions; heavy libraries pull dozens of dependencies.
+
 ## What I'd improve next
-- Read each company's homepage to confirm it matches the name (catches wrong-company sites like Zeta → zetaglobal.com and hijacked domains) → Phase 2.
+- ~~Read each company's homepage to confirm it matches the name~~ → done in Phase 2a (code check + LLM verdict).
+- Phase 2a: LLM-as-judge to catch *misread* quotes; Playwright for JavaScript-only sites; pipeline crawl + LLM (only ~15% faster, Amdahl's law); paid tier or fewer tokens per company for 10×; Ollama embeddings; a lockfile.
 - Fuzzy name matching as a second dedupe check ("Fyle" on fyle.io and fylehq.com).
 - LLM relevance check per industry (Ather Energy is EVs, not software).
 - At scale: download regional OSM data once instead of querying a shared server; throttle LLM calls; skip websites verified recently.

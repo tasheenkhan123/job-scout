@@ -37,7 +37,7 @@
 - **Done when:** one command gives 30–50+ relevant companies, with no duplicates.
 - **Concepts:** APIs vs scraping, adapter pattern, normalisation, deduplication, idempotency, schema design
 
-### [ ] Phase 2a: Company research (fixed pipeline)
+### [x] Phase 2a: Company research (fixed pipeline)
 **Goal:** an accurate, sourced profile for each company.
 - Crawl key pages (home, about, products, clients, careers, contact); respect robots.txt and rate limits
 - HTML → clean text

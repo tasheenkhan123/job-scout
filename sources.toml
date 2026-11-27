@@ -56,3 +56,31 @@ drop_sizes = ["large"]  # "unknown" is KEPT on purpose: small firms are often th
 [verify]
 timeout_seconds = 10
 parallel_checks = 16
+
+# ---------------------------------------------------------------------------
+# Phase 2a: company research (read by job_scout/research/).
+[research]
+max_pages = 7               # homepage + at most one page per type below
+delay_seconds = 1.0         # pause between requests to the SAME site (robots.txt Crawl-delay wins if larger)
+timeout_seconds = 15
+max_page_bytes = 2_000_000  # skip giant pages (and files pretending to be pages)
+chars_per_page = 4000       # text kept per page for the LLM...
+chars_per_company = 18000   # ...and in total, ~4,500 tokens, so prompt + reply fit Groq's 8,000 tokens/min
+llm_max_tokens = 3500       # reply budget (gpt-oss "thinks" first, and that counts)
+# Words that mean "this isn't a real company site": parked domains, or gambling spam on a hijacked domain.
+suspicious_words = ["slot gacor", "slot online", "situs slot", "casino", "togel", "judi online", "hiburan online",
+                    "domain is for sale", "buy this domain", "domain for sale"]
+# Dropped from a company name before checking it appears on the site ("Nilenso Software" -> "nilenso").
+name_noise_words = ["private", "pvt", "ltd", "limited", "llp", "inc", "technologies", "technology", "tech",
+                    "solutions", "software", "labs", "india", "services", "infotech", "corporation", "the"]
+
+# Never crawl these as "key pages": legal text and logins ("terms-of-service" contains "service"!).
+skip_path_words = ["terms", "privacy", "policy", "cookie", "legal", "login", "signin", "sign-in", "signup", "gdpr"]
+
+# Page type -> words to look for in a link's URL or its visible text. First type that matches wins.
+[research.page_keywords]
+about = ["about", "company", "who-we-are", "our-story", "team"]
+products = ["product", "solution", "platform", "service", "feature", "what-we-do", "offering"]
+clients = ["client", "customer", "case-stud", "success-stor", "portfolio", "testimonial"]
+careers = ["career", "jobs", "join-us", "hiring", "work-with-us", "openings"]
+contact = ["contact", "reach-us", "get-in-touch"]
