@@ -139,16 +139,17 @@ def html_to_text(html: str) -> tuple[str, str, str]:
     return title, text, full_text
 
 
-def pick_links(html: str, base_url: str) -> dict[str, str]:
-    """Choose at most one same-site link per page type. Returns {page_type: url}."""
-    cfg = settings.load()["research"]
-    keywords: dict[str, list[str]] = cfg["page_keywords"]
-    skip_words: list[str] = cfg["skip_path_words"]
-    site = domain_of(base_url)
-    soup = BeautifulSoup(html, "lxml")
-    candidates: dict[str, list[str]] = {t: [] for t in keywords}
+def same_site_links(html: str, base_url: str) -> list[tuple[str, str]]:
+    """Every link on the page that stays on the same site, as (url, visible link text).
 
-    for a in soup.find_all("a", href=True):
+    Skips other websites, mailto:/tel:/javascript:, files (.pdf, images...) and legal/login
+    paths; drops ?query and #fragment. Used by pick_links (2a: our code picks) and by the
+    agent's list_links tool (2b: the LLM picks).
+    """
+    skip_words: list[str] = settings.load()["research"]["skip_path_words"]
+    site = domain_of(base_url)
+    links = []
+    for a in BeautifulSoup(html, "lxml").find_all("a", href=True):
         url = urljoin(base_url, a["href"])
         parts = urlsplit(url)
         if parts.scheme not in ("http", "https") or domain_of(url) != site:
@@ -156,9 +157,19 @@ def pick_links(html: str, base_url: str) -> dict[str, str]:
         if parts.path.lower().endswith(SKIP_EXTENSIONS) or any(w in parts.path.lower() for w in skip_words):
             continue
         url = urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))  # drop ?query and #fragment
+        links.append((url, a.get_text(" ", strip=True)))
+    return links
+
+
+def pick_links(html: str, base_url: str) -> dict[str, str]:
+    """Choose at most one same-site link per page type. Returns {page_type: url}."""
+    keywords: dict[str, list[str]] = settings.load()["research"]["page_keywords"]
+    candidates: dict[str, list[str]] = {t: [] for t in keywords}
+
+    for url, text in same_site_links(html, base_url):
         # The URL path is stronger evidence than the link text ("Talk to us about..."
         # pointing at /contact is a contact page), so look at the path first.
-        path, link_text = parts.path.lower(), a.get_text(" ", strip=True).lower()
+        path, link_text = urlsplit(url).path.lower(), text.lower()
         if len(link_text.split()) > 4:
             link_text = ""  # menu links are short ("About us"); "Read about how X..." is a blog teaser
         page_type = next((t for t, words in keywords.items() if any(w in path for w in words)), None) or next(

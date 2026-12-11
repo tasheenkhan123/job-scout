@@ -30,6 +30,10 @@ _What it does, who it's for, the tech stack, in 3–4 sentences._
 | Grounding (2a) | Each fact = value + source_url + exact quote; code checks the quote is on that page (85% fuzzy tolerance), emails/phones checked exactly | Facts are verifiable; hallucinated ones are dropped automatically | Trust the LLM's source, LLM-as-judge (costs another call) |
 | Embedding model (2a) | Chroma's default `all-MiniLM-L6-v2` (local ONNX) behind one `embedder()` function | Nothing to install or run; Ollama installer needs my sudo password | Ollama `nomic-embed-text` (better, a server to run), sentence-transformers (PyTorch), hosted API |
 | Chroma setup (2a) | Embedded `PersistentClient` in `data/chroma/`, one collection, metadata per chunk, IDs `<url>#<n>` | No server; idempotent re-indexing | Client–server, in-memory, one collection per company |
+| Tool-calling format (2b) | **Native** tool calling (`tools=` in the API, model returns `tool_calls`), loop written by hand | Model is trained for it; the standard meaning of "tool calling" | JSON in the prompt (any provider, parse it myself), LangChain/LangGraph agents (hide the loop) |
+| Agent caps (2b) | 8 steps, 3,000 chars per page, stop if conversation > ~6,000 tokens, stop after 2 failed steps | Every step re-sends everything; one request must fit 8,000 tokens/min | 6 steps / 2,000 chars (cheaper, misses pages), 12 / 4,000 (requests too big) |
+| Stop condition (2b) | `finish()` tool, OR a reply with no tool call, OR a cap; then 2a's extractor + `ground()` on the agent's pages | Only the page choice differs from 2a = fair test; one last request with all pages + a big reply wouldn't fit | Agent writes the profile itself in `finish(profile)` |
+| Agent's knowledge base (2b) | Scratch Chroma collection `agent_pages`: only pages this run fetched | Fair (no free 2a data); lets it look inside long pages it only saw 3,000 chars of | Search all of Chroma (realistic memory, unfair test) |
 
 ## Concepts and terms
 ### Working with Claude
@@ -87,6 +91,21 @@ _What it does, who it's for, the tech stack, in 3–4 sentences._
 - **Vector database (Chroma):** stores chunks + vectors + metadata, and finds the nearest vectors to a query (cosine distance). Metadata filters (`where={"domain": ...}`) limit a search to one company.
 - **RAG (retrieval-augmented generation):** search the knowledge base for relevant chunks, then give them to the LLM to answer. Phase 3 will use this to write emails.
 - **Pip dependency backtracking:** when the newest versions of packages don't fit together, pip tries older versions one by one, which can take many minutes. Pinning versions in `requirements.txt` avoids it next time.
+- **Amdahl's law (revisited in 2b):** speeding up one part only helps by that part's share. 10 s crawl + 50 s LLM: 10× faster crawl → 51 s; 2× LLM → 35 s. Speed up the bottleneck.
+
+### Phase 2b: company research (agent version)
+- **Pipeline vs agent:** pipeline = a recipe, code decides every step (2a). Agent = a researcher, the LLM decides the next step in a loop (2b).
+- **Tool calling:** we describe tools (name, description, JSON Schema of arguments); the model replies "call `fetch_page(url)`"; **our code** runs it and sends the result back. The model never runs anything itself.
+- **Agent loop:** send conversation → model picks a tool → run it → append result → repeat until done or a cap. ~60 lines by hand, no framework.
+- **The API is stateless:** it remembers nothing between calls, so every step re-sends the whole conversation. Tokens grow with every step: that's why agents cost ~3× more here.
+- **Caps / guardrails:** step cap, token cap, error cap. Without them a confused agent loops forever (Hasura: 8 steps, mostly 404 guesses).
+- **Stop condition:** an explicit `finish()` tool, plus "no tool call = done", plus the caps. Half the runs stopped by just replying.
+- **Errors are results:** a tool that fails returns the error *as text* ("page did not load") so the model can try something else, instead of crashing.
+- **Tool arguments are untrusted input:** the model wrote them, so check them (same-site only; it once typed `niloso.com`).
+- **Tool hallucination:** the model called `repo_browser.open_file`, a tool that doesn't exist (from its training). Groq returned 400; we retry the step once.
+- **Fair experiment:** change ONE thing (who picks pages), keep the rest identical (same extractor, grounding, token counter, empty rate-limit window before each run).
+- **Noise vs signal:** one run per company and LLM output varies (Reckonsys: 7 / 15 / 11 facts), so ±3 facts is noise; 3× tokens on every site is signal.
+- **Hybrid / escalation:** cheap pipeline first, agent only when the result is thin. Most companies cost 1 call.
 
 ## Bugs and challenges solved
 - **Phase 0: `ImportError: DLL load failed ... An Application Control policy has blocked this file`.**
@@ -107,7 +126,11 @@ _What it does, who it's for, the tech stack, in 3–4 sentences._
 - **Phase 2a: "exit code 255" that wasn't a failure.** I cut the output with `Select-Object -First 6`, which kills the program mid-print. Re-ran alone: exit 0, no errors. Lesson: an exit code says *that* it ended badly, not *why*; change one thing at a time.
 - **Phase 2a: pip took 40+ minutes on chromadb.** Resolver backtracking + ~140 KB/s connection. Killed it, reran with visible output, measured the speed. Lesson: pin versions; heavy libraries pull dozens of dependencies.
 
+- **Phase 2b: the agent "skipped" the homepage and rejected a real company.** Reckonsys: the agent called `list_links` on the homepage but never `fetch_page`, so the homepage text (with the company name) never reached the extractor, which then said "site doesn't match". Lesson: a pipeline guarantees steps an agent may skip; put must-have steps in code (give the agent the homepage up front).
+- **Phase 2b: 2a crashed with `400 Failed to generate JSON`.** A "bad request" error, but caused by the model's random output breaking JSON mode, not by our request. `research_one` only caught ValueError/RuntimeError. Fix: also catch `openai.BadRequestError` and record it as a failure. Found only because the experiment ran many calls.
+
 ## What I'd improve next
+- Phase 2b: hybrid (pipeline first, agent only when the profile is thin); give the agent the homepage at the start; check the final URL's domain after redirects (both sides followed hasura.io → promptql.io); retry a step once on malformed output in 2a too; run each company 3× to average out noise.
 - ~~Read each company's homepage to confirm it matches the name~~ → done in Phase 2a (code check + LLM verdict).
 - Phase 2a: LLM-as-judge to catch *misread* quotes; Playwright for JavaScript-only sites; pipeline crawl + LLM (only ~15% faster, Amdahl's law); paid tier or fewer tokens per company for 10×; Ollama embeddings; a lockfile.
 - Fuzzy name matching as a second dedupe check ("Fyle" on fyle.io and fylehq.com).

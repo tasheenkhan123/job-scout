@@ -151,6 +151,11 @@ def ground(fact: Fact, pages_by_url: dict[str, Page]) -> str | None:
     return None
 
 
+def count_facts(profile: CompanyProfile) -> int:
+    """Facts that survived grounding (2a and 2b are counted the same way)."""
+    return (profile.what_they_do is not None) + sum(len(getattr(profile, f)) for f in FACT_LISTS)
+
+
 # ---------- Putting it together ---------------------------------------------------------
 def extract_profile(company: dict, pages: list[Page]) -> tuple[CompanyProfile, list[str]]:
     """One LLM call -> validated, grounded profile. Returns (profile, dropped_fact_reasons)."""

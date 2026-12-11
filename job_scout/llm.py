@@ -18,6 +18,7 @@ import sys
 import threading
 import time
 from collections import deque
+from dataclasses import dataclass
 from functools import lru_cache
 
 import openai
@@ -93,6 +94,27 @@ class RateLimiter:
 _limiter = RateLimiter(config.LLM_MAX_REQUESTS_PER_MIN, config.LLM_MAX_TOKENS_PER_MIN)
 
 
+@dataclass
+class Usage:
+    """Running totals for this process (Phase 2b: to compare pipeline vs agent fairly).
+    Read it before and after a piece of work; the difference is what that work cost."""
+
+    calls: int = 0  # successful LLM requests
+    tokens: int = 0  # prompt + reply tokens, as reported by the provider
+
+
+usage = Usage()
+
+
+def wait_until_idle() -> None:
+    """Sleep until every recent call has left the 60 s window, so the next piece of work
+    starts with the full per-minute budget (compare.py: fair timing for 2a vs 2b)."""
+    with _limiter.lock:
+        last = _limiter.calls[-1][0] if _limiter.calls else None
+    if last is not None:
+        time.sleep(max(0.0, RateLimiter.WINDOW - (time.monotonic() - last)))
+
+
 @lru_cache(maxsize=1)
 def _client() -> OpenAI:
     """Create the client once, on first use, and reuse it (it keeps a connection pool).
@@ -108,9 +130,14 @@ def _client() -> OpenAI:
     return OpenAI(base_url=config.LLM_BASE_URL, api_key=config.LLM_API_KEY, max_retries=0, timeout=120)
 
 
-def _estimate_tokens(messages: list[dict]) -> int:
-    """Rough rule of thumb: about 4 characters per token for English text."""
-    return sum(len(m["content"]) for m in messages) // 4 + 20
+def estimate_tokens(messages: list[dict], extra: dict | None = None) -> int:
+    """Rough rule of thumb: about 4 characters per token for English text.
+
+    Counts the whole request as JSON, so agent messages (tool calls, tool results) and the
+    tool descriptions themselves (`extra["tools"]`, sent again on EVERY step) are included.
+    """
+    chars = len(json.dumps(messages, ensure_ascii=False)) + len(json.dumps((extra or {}).get("tools", [])))
+    return chars // 4 + 20
 
 
 def _retry_after(error: Exception) -> float | None:
@@ -139,7 +166,7 @@ def _backoff_delay(attempt: int, error: Exception) -> float:
 
 def _create_with_retry(messages: list[dict], max_tokens: int, extra: dict):
     for attempt in range(1, config.LLM_MAX_ATTEMPTS + 1):
-        _limiter.wait_for_room(_estimate_tokens(messages))
+        _limiter.wait_for_room(estimate_tokens(messages, extra))
         try:
             response = _client().chat.completions.create(
                 model=config.LLM_MODEL, messages=messages, max_tokens=max_tokens, **extra
@@ -160,8 +187,24 @@ def _create_with_retry(messages: list[dict], max_tokens: int, extra: dict):
             )
             time.sleep(delay)
         else:
-            _limiter.record(response.usage.total_tokens if response.usage else _estimate_tokens(messages))
+            tokens = response.usage.total_tokens if response.usage else estimate_tokens(messages, extra)
+            _limiter.record(tokens)
+            usage.calls += 1
+            usage.tokens += tokens
             return response
+
+
+class ReplyCutOff(RuntimeError):
+    """The reply hit max_tokens. A RuntimeError, so 2a's `except RuntimeError` still catches it;
+    its own class so the agent can retry a step without also swallowing the daily-limit error."""
+
+
+def _check_finish(choice) -> None:
+    """Always check *why* the model stopped before trusting the content."""
+    if choice.finish_reason == "length":
+        raise ReplyCutOff("Reply was cut off: raise max_tokens.")
+    if choice.finish_reason == "content_filter":
+        raise RuntimeError("The provider blocked this request or reply.")
 
 
 def ask(prompt: str, system: str | None = None, max_tokens: int = 4000, json_mode: bool = False) -> str:
@@ -179,13 +222,29 @@ def ask(prompt: str, system: str | None = None, max_tokens: int = 4000, json_mod
     response = _create_with_retry(messages, max_tokens, extra)
 
     choice = response.choices[0]
-    # Always check *why* the model stopped before trusting the content.
-    if choice.finish_reason == "length":
-        raise RuntimeError("Reply was cut off: raise max_tokens.")
-    if choice.finish_reason == "content_filter":
-        raise RuntimeError("The provider blocked this request or reply.")
-
+    _check_finish(choice)
     return choice.message.content or ""
+
+
+def chat(messages: list[dict], tools: list[dict], max_tokens: int = 1200, reasoning_effort: str | None = None):
+    """One step of a tool-using conversation (Phase 2b agent). Returns the assistant message.
+
+    NATIVE TOOL CALLING: we send `tools` (name + description + JSON Schema of the
+    arguments) with the conversation. The model either replies normally, or returns
+    `message.tool_calls`: [{id, function: {name, arguments: "<JSON string>"}}]. It never
+    runs anything itself: OUR code runs the tool and sends the result back as a
+    {"role": "tool", "tool_call_id": id, "content": ...} message on the next call.
+
+    `messages` is the WHOLE conversation so far: the API remembers nothing between calls,
+    so every step re-sends everything. That's why agent token use grows step by step.
+    """
+    extra: dict = {"tools": tools, "tool_choice": "auto"}
+    if reasoning_effort:
+        extra["reasoning_effort"] = reasoning_effort  # gpt-oss "thinks" first; "low" = fewer tokens
+    response = _create_with_retry(messages, max_tokens, extra)
+    choice = response.choices[0]
+    _check_finish(choice)
+    return choice.message
 
 
 def ask_json(prompt: str, system: str | None = None, max_tokens: int = 4000) -> dict:

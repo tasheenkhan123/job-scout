@@ -37,11 +37,13 @@ def embedder():
     return embedding_functions.DefaultEmbeddingFunction()
 
 
-@lru_cache(maxsize=1)
-def collection():
+@lru_cache(maxsize=4)
+def collection(name: str = COLLECTION):
+    """`company_pages` = the real knowledge base (2a). The 2b agent uses its own scratch
+    collection, `agent_pages`, so it can only search pages it fetched itself."""
     client = chromadb.PersistentClient(path=config.CHROMA_PATH)  # embedded, saved to a folder
     return client.get_or_create_collection(
-        COLLECTION,
+        name,
         embedding_function=embedder(),
         metadata={"hnsw:space": "cosine"},  # compare by angle between vectors (standard for text)
     )
@@ -78,22 +80,26 @@ def index_company(domain: str, company_name: str, pages: list[Page]) -> int:
     """
     col = collection()
     col.delete(where={"domain": domain})
+    return sum(add_page(domain, company_name, page) for page in pages)
+
+
+def add_page(domain: str, company_name: str, page: Page, collection_name: str = COLLECTION) -> int:
+    """Chunk, embed and store ONE page. Returns how many chunks were stored."""
     ids, docs, metas = [], [], []
-    for page in pages:
-        for n, chunk in enumerate(chunk_text(page.text)):
-            ids.append(f"{page.url}#{n}")
-            # A small header in each chunk ("contextual chunk header"): a chunk saying
-            # "we use Kafka" is much more useful when it also says WHOSE page it is.
-            docs.append(f"{company_name} ({page.page_type} page): {chunk}")
-            metas.append({"domain": domain, "company": company_name, "url": page.url, "page_type": page.page_type})
+    for n, chunk in enumerate(chunk_text(page.text)):
+        ids.append(f"{page.url}#{n}")
+        # A small header in each chunk ("contextual chunk header"): a chunk saying
+        # "we use Kafka" is much more useful when it also says WHOSE page it is.
+        docs.append(f"{company_name} ({page.page_type} page): {chunk}")
+        metas.append({"domain": domain, "company": company_name, "url": page.url, "page_type": page.page_type})
     if ids:
-        col.upsert(ids=ids, documents=docs, metadatas=metas)  # Chroma embeds `documents` for us
+        collection(collection_name).upsert(ids=ids, documents=docs, metadatas=metas)  # Chroma embeds `documents`
     return len(ids)
 
 
-def search(query: str, domain: str | None = None, k: int = 5) -> list[dict]:
+def search(query: str, domain: str | None = None, k: int = 5, collection_name: str = COLLECTION) -> list[dict]:
     """Semantic search. `domain` limits it to one company (a metadata filter)."""
-    res = collection().query(
+    res = collection(collection_name).query(
         query_texts=[query], n_results=k, where={"domain": domain} if domain else None
     )
     return [

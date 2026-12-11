@@ -47,7 +47,7 @@
 - **Done when:** any company from Phase 1 has a correct profile with a source for each fact.
 - **Concepts:** scraping, parsing, rate limiting, structured output, grounding, embeddings, chunking, vector DBs, RAG
 
-### [ ] Phase 2b: Company research (agent version)
+### [x] Phase 2b: Company research (agent version)
 **Goal:** let the LLM decide which pages to read, then compare it with 2a.
 - Tools: `fetch_page`, `list_links`, `search_knowledge_base`
 - Compare 2a vs 2b on cost, speed, accuracy and reliability, and write down the results
