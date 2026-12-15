@@ -129,7 +129,7 @@ class ResearchAgent:
             return "Error: robots.txt disallows this page."
         fetched = self.session.fetch_html(url)
         if not fetched:
-            return "Error: page did not load (404, not HTML, or too big)."
+            return f"Error: page did not load: {self.session.last_error}."  # the real reason helps the model choose
         self.html[key] = self.html[fetched[0].rstrip("/")] = fetched
         return fetched
 

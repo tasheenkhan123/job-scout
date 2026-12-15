@@ -25,13 +25,17 @@ def _final_url(url: str, timeout: int, headers: dict) -> str | None:
     if url.startswith("https://"):
         candidates.append("http://" + url.removeprefix("https://"))  # some small sites have no https
     for candidate in candidates:
-        try:
-            # stream=True: we only need the status and final URL, not the page body.
-            with requests.get(candidate, timeout=timeout, headers=headers, allow_redirects=True, stream=True) as r:
-                if r.status_code < 500 and r.status_code not in DEAD_STATUSES:
-                    return r.url
-        except requests.RequestException:
-            continue
+        for attempt in range(2):  # Phase 4: one retry after a TIMEOUT only (a slow site isn't a dead site)
+            try:
+                # stream=True: we only need the status and final URL, not the page body.
+                with requests.get(candidate, timeout=timeout, headers=headers, allow_redirects=True, stream=True) as r:
+                    if r.status_code < 500 and r.status_code not in DEAD_STATUSES:
+                        return r.url
+                    break  # a real "dead" answer (404, 5xx): don't retry, try the http:// version
+            except requests.Timeout:
+                continue  # one more try; DNS / connection errors below are not retried (domain gone)
+            except requests.RequestException:
+                break
     return None
 
 

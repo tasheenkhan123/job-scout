@@ -35,6 +35,12 @@ RETRYABLE = (
     openai.InternalServerError,  # 5xx: the provider's own problem
 )
 
+class DailyLimit(RuntimeError):
+    """The provider wants us to wait much longer than a minute: the daily quota is used up.
+    Its own class (Phase 4) so a batch can STOP instead of marking every later company as failed.
+    Still a RuntimeError, so older `except RuntimeError` code keeps working."""
+
+
 # If the provider says "come back in more than this", it's a daily limit, not a
 # per-minute one: fail fast with a clear message instead of sleeping for hours.
 MAX_WAIT_SECONDS = 120
@@ -101,6 +107,8 @@ class Usage:
 
     calls: int = 0  # successful LLM requests
     tokens: int = 0  # prompt + reply tokens, as reported by the provider
+    prompt_tokens: int = 0  # Phase 4: split in/out, because paid pricing charges them differently
+    completion_tokens: int = 0  # the reply, INCLUDING gpt-oss's hidden "thinking" tokens
 
 
 usage = Usage()
@@ -177,7 +185,7 @@ def _create_with_retry(messages: list[dict], max_tokens: int, extra: dict):
             if attempt == config.LLM_MAX_ATTEMPTS:
                 raise  # out of attempts: don't sleep after the last one, just fail
             if delay > MAX_WAIT_SECONDS:
-                raise RuntimeError(
+                raise DailyLimit(
                     f"The LLM provider asked us to wait {delay / 60:.0f} minutes: probably a daily "
                     "limit. Try again later."
                 ) from e
@@ -191,6 +199,9 @@ def _create_with_retry(messages: list[dict], max_tokens: int, extra: dict):
             _limiter.record(tokens)
             usage.calls += 1
             usage.tokens += tokens
+            if response.usage:
+                usage.prompt_tokens += response.usage.prompt_tokens or 0
+                usage.completion_tokens += response.usage.completion_tokens or 0
             return response
 
 

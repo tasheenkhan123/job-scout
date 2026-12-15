@@ -108,8 +108,16 @@ def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+def _no_punct(text: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", text)).strip()
+
+
 def _piece_on_page(q: str, t: str) -> bool:
     if q in t:
+        return True
+    # Phase 4 bug fix (found by a unit test): a comma dropped in the MIDDLE of a quote split it into two
+    # ~50% halves, so the 85% rule below rejected a true fact. Punctuation carries no claim: compare without it.
+    if _no_punct(q) and _no_punct(q) in _no_punct(t):
         return True
     # Tolerate tiny copy slips (a dropped comma): the longest exact overlap must cover
     # at least 85% of the quote. A made-up sentence won't get anywhere near that.

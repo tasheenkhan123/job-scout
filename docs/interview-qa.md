@@ -274,6 +274,65 @@ review and send myself. It uses Groq's free LLM tier, SQLite, Chroma for search 
 
 ---
 
+## Phase 4: polish (UI, error handling, tests, cost)
+*(Not practised live yet: read each answer out loud.)*
+
+**Q1. Walk me through the app from search to email.**
+> "One Streamlit app with two pages. On **Find & research** I type a city and industry; saved companies show in a
+> table ranked by a **free fit score** (local embeddings vs my CV strengths). I pick one: if it's not researched, one
+> click crawls up to 7 pages politely and makes **one LLM call** for a grounded profile (Searce: 18 seconds, 4,035
+> tokens, 14 facts, 0 dropped). Then 'Write the draft' opens the **review page** for that company, which writes, judges
+> and shows the email for me to edit and approve. The UI contains **no pipeline logic**: it calls the same functions as
+> the command line, so they can't disagree."
+
+**Q2. How does your crawler handle a site that's down, slow or blocking you?**
+> "I split errors into **temporary** and **permanent**. Temporary: a timeout, a dropped connection, 429 'too many
+> requests', 5xx 'server broken': **one retry** after a short backoff, or after the site's own **Retry-After** time
+> (capped at 30 s). Permanent: 403 'forbidden', 404, a broken certificate: **no retry**, because it won't change and
+> hammering a site that blocks bots is rude. Either way the page is skipped with a **reason a human understands**
+> ('blocked: HTTP 403'), shown on the UI. One level up, a batch catches unexpected errors **per company** and moves on,
+> but **stops** when the daily LLM quota is gone, so the remaining companies aren't wrongly saved as failed. And the LLM
+> calls themselves have throttling + exponential backoff with jitter from Phase 2a."
+
+**Q3. How do you test code that calls an LLM and the internet?**
+> "I **don't call them in unit tests**. A `conftest.py` fixture **blocks every network connection**, so a test that
+> tries fails loudly. I replace the LLM with **monkeypatch**: `llm.ask_json` returns a fixed reply containing one good
+> fact, one invented quote, one malformed item and a bad contact type, and I assert exactly which survive. For HTTP, a
+> fake session plays back a script like 'timeout, then 200', and I assert the request count. 41 tests, about 2 seconds,
+> free, same result every run. What they **don't** prove: that the real model behaves, which is why I also ran one
+> company end to end in the browser."
+
+**Q4 (STAR). Tell me about a bug your tests found.**
+> **S:** "My fact checker requires each LLM quote to appear on the source page, with some tolerance for copy slips.
+> **T:** I wrote tests for that tolerance, e.g. 'a dropped comma is forgiven', which the code comment promised.
+> **A:** Four tests failed. For each one I asked: **is the test wrong or the code?** Three were my test's fault. One
+> was real: the tolerance needed **one continuous match covering 85%** of the quote, so a comma in the **middle** split
+> it into two halves of ~50% and a **true fact was thrown away**. I added a second comparison with punctuation removed,
+> and a test that a changed word ('Uber' for 'Swiggy') still fails.
+> **R:** 41/41 pass; the checker is fixed in both directions. Lesson: a comment says what code should do; a test shows what it does."
+
+**Q5. What does it cost to research 50 companies and draft 10 emails?**
+> "About **405,000 tokens**: ~3,600 per company for research (measured across 8 sites), up to ~20,000 per draft
+> because the judge re-reads everything and may trigger a rewrite, plus ~25k for the search. On a paid tier that's
+> **12 to 19 cents**, depending on which Groq price is current. On the free tier it's **$0 but 2-3 days**, because
+> of 8,000 tokens a minute and ~200k a day. So for this project **the bottleneck is rate limits, not money**: paying
+> buys speed. The agent version would be ~3× the research tokens, which is why the pipeline is the default."
+
+**Q6. What would you change to make this a product for 1,000 users?**
+> "Today it's a **single-user local tool**, on purpose. For many users: a real web backend with a **job queue**
+> (research takes seconds to minutes, so it shouldn't block a web request), **Postgres + pgvector** instead of SQLite +
+> local Chroma, logins and per-user data, a paid LLM tier with per-user quotas, and replacing my `redirect_stdout` log
+> capture (it's process-wide, so two users' logs would mix) with a logger passed into each step. Crawled pages are
+> already cached in the `pages` table, so I'd also skip companies researched recently. And **CI** running the tests on
+> every push."
+
+**Q7. Why Streamlit and not React?**
+> "For a one-person review tool, Streamlit turns Python into a page in a few lines and I stay in one language.
+> Trade-offs: the **whole script re-runs on every click**, so state needs `session_state` or the URL, layout control
+> is limited, and it isn't built for many users. If this became a product I'd move to an API + a real frontend."
+
+---
+
 ## Before an interview: one-line answers to remember
 - **Idempotency:** run twice = run once (primary key + upsert).
 - **A format check is not a truth check** (Pydantic vs loading the website / grounding).
@@ -283,3 +342,6 @@ review and send myself. It uses Groq's free LLM tier, SQLite, Chroma for search 
 - **Agent vs pipeline:** ~3× tokens, 6× calls, 5× time, different facts not more → hybrid.
 - **Test your tester:** calibrate the judge on a known-bad example.
 - **The model suggests, the code decides.**
+- **Retry temporary errors, never permanent ones** (timeout/429/5xx yes; 403/404/SSL no).
+- **Unit tests are offline:** fake the LLM and the network; a failing test has two suspects.
+- **Cost: rate limits, not money:** ~405k tokens = ~$0.15 paid, or 2-3 free days.

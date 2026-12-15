@@ -64,7 +64,7 @@
 - **Done when:** the drafts for my top 10 companies are ones I'd send.
 - **Concepts:** prompt engineering, context assembly, LLM-as-judge, human-in-the-loop
 
-### [ ] Phase 4: Polish and interview prep
+### [x] Phase 4: Polish and interview prep *(done 2026-12-16; live mock interview offered, questions in `docs/interview-qa.md`)*
 - Single UI flow: search → companies → profile → draft
 - Error handling and retries (down sites, timeouts, blocked requests)
 - Tests for deduplication and the extraction schema

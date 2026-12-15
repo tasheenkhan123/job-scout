@@ -16,7 +16,7 @@ import time
 
 import openai
 
-from job_scout import db
+from job_scout import db, llm
 from job_scout.companies import settings
 from job_scout.research import agent, knowledge
 from job_scout.research.crawl import crawl
@@ -46,6 +46,8 @@ def research_one(conn, company) -> dict:
 
     try:
         profile, dropped = extract_profile(dict(company), result.pages)
+    except llm.DailyLimit:
+        raise  # not this company's fault: don't save it as "failed", let the caller stop the batch
     # bad JSON, cut-off reply, daily limit... and openai.BadRequestError: Groq answers 400
     # "Failed to generate JSON" when the MODEL's output breaks JSON mode (found in Phase 2b).
     except (ValueError, RuntimeError, openai.BadRequestError) as e:
@@ -133,8 +135,20 @@ def main() -> None:
     if not companies:
         sys.exit("Nothing to research.")
 
+    failed = []
     for company in companies:
-        research_with_agent(company) if args.agent else research_one(conn, company)
+        # Phase 4: one company crashing (a weird page, a Chroma error) must not stop a 50-company batch.
+        # Known failures are handled inside research_one; this catches the UNknown ones and moves on.
+        try:
+            research_with_agent(company) if args.agent else research_one(conn, company)
+        except llm.DailyLimit as e:
+            print(f"\nStopping: {e}")
+            break
+        except Exception as e:  # noqa: BLE001 (deliberately broad: log it, keep going)
+            print(f"  FAILED, skipping: {type(e).__name__}: {e}")
+            failed.append(company["domain"])
+    if failed:
+        print(f"\n{len(failed)} failed (re-run them later): {' '.join(failed)}")
 
 
 if __name__ == "__main__":

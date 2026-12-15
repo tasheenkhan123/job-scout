@@ -63,6 +63,7 @@ parallel_checks = 16
 max_pages = 7               # homepage + at most one page per type below
 delay_seconds = 1.0         # pause between requests to the SAME site (robots.txt Crawl-delay wins if larger)
 timeout_seconds = 15
+retries = 1                 # Phase 4: one more try after a timeout / dropped connection / 429 / 5xx (not 403/404)
 max_page_bytes = 2_000_000  # skip giant pages (and files pretending to be pages)
 chars_per_page = 4000       # text kept per page for the LLM...
 chars_per_company = 18000   # ...and in total, ~4,500 tokens, so prompt + reply fit Groq's 8,000 tokens/min

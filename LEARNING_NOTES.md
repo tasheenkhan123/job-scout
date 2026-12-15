@@ -2,8 +2,13 @@
 
 My own interview notes. Updated every session.
 
-## Project pitch (fill in by the end)
-_What it does, who it's for, the tech stack, in 3–4 sentences._
+## Project pitch
+Job Scout is a Python tool I built for my own internship search. You pick a city and an industry; it finds small
+and mid-sized companies (OpenStreetMap + an LLM, deduplicated by web domain, big firms filtered out), researches
+each company's website into a profile where **every fact has a source quote that code checks**, and drafts a
+personalised outreach email that an LLM judge checks and I review, edit and send myself. Stack: Groq's free
+`gpt-oss-120b` through the `openai` SDK, Pydantic, SQLite, Chroma with local embeddings, Streamlit, pytest.
+Researching 50 companies + drafting 10 costs about $0.12-0.19 on a paid tier, or 2-3 days of the free tier.
 
 ## Key decisions
 | Decision | What I chose | Why | Alternatives |
@@ -40,6 +45,12 @@ _What it does, who it's for, the tech stack, in 3–4 sentences._
 | Fixed text (3) | Greeting + signature added by code | The model forgot the signature in test 1 ("model suggests, code decides") | Ask the model |
 | Picking the top 10 (3) | Free fit ranking: embed every company's one-liner (or researched "what they do") + my strengths locally, score = similarity to my CLOSEST strength, then a human sieve | 0 LLM tokens for 117 companies; daily quota saved for research + drafts | LLM rates each company (costs tokens, biased); research everything first (~117 calls); pick by hand |
 | Review screen (3) | Streamlit on 127.0.0.1, human approves, nothing is sent | A real page in a few lines of Python; localhost-only | CLI review |
+| One-flow UI (4) | Streamlit multi-page app (`st.navigation`): new Find page + the Phase 3 review page reused; the UI only calls the existing functions | One place per step: the CLI and UI can't disagree | One giant page; a separate web framework (FastAPI + React: far more code) |
+| UI logs (4) | Capture the pipeline's `print` output with `redirect_stdout` | No rewrite of working functions | Pass a `log` function into every step (cleaner, safe with many users) |
+| Passing the company between pages (4) | URL query parameter `?domain=...` | Survives refresh, bookmarkable, one source of truth | `st.session_state` hand-over (lost the value in my test) |
+| Crawler retries (4) | Retry once on timeout / connection drop / 429 / 5xx; never on 403, 404 or SSL errors; say WHY a page failed | Temporary failures often pass on a 2nd try; permanent ones never do, and hammering a site that blocks bots is rude | No retries (one blip loses a company); `tenacity`; retry everything |
+| Daily quota (4) | Own `DailyLimit` error; a batch stops instead of marking the rest "failed" | The failure is the quota's, not the company's | Catch it like any other error (wrong data saved) |
+| Tests (4) | pytest, offline: network blocked in `conftest.py`, LLM replies and HTTP answers faked with `monkeypatch` | Fast (2 s), free, same answer every run | Tests that call Groq (cost, flaky); `unittest` (more boilerplate) |
 
 ## Concepts and terms
 ### Working with Claude
@@ -129,6 +140,20 @@ _What it does, who it's for, the tech stack, in 3–4 sentences._
 - **A query that matches everything ranks nothing:** a generic target ("builds software") scored every agency ~0.5 and buried real fits. Useful queries must *discriminate*.
 - **Binding to 127.0.0.1:** a server on 0.0.0.0 is reachable from other devices on the Wi-Fi; 127.0.0.1 = this laptop only.
 
+### Phase 4: polish
+- **Unit test:** a small automatic check of one piece of code ("given this input, expect that output"). 41 tests run in ~2 s.
+- **Test doubles / monkeypatch:** replace a real dependency during a test (the LLM, `requests.get`) with a fake that returns a fixed answer. pytest's `monkeypatch` undoes it after each test.
+- **Fixture:** setup code pytest runs for you (`conftest.py` blocks the network for EVERY test: `autouse=True`).
+- **Offline tests:** tests must not touch the network: no cost, no flakiness, same result every run. Enforced, not promised.
+- **A failing test has two suspects:** the test or the code. Of my 4 first failures, 3 were test bugs and 1 was a real bug.
+- **Transient vs permanent errors:** retry what might work in a few seconds (timeout, 429, 503); never retry what won't (403 blocked, 404, broken certificate).
+- **Retry-After header:** the server telling you how long to wait; it beats your own guess.
+- **Fail soft per item, fail hard on shared limits:** one bad company is skipped and logged; a used-up daily quota stops the batch.
+- **Multi-page Streamlit:** `st.navigation` + `st.Page`; `st.switch_page(..., query_params=...)` moves between pages and carries data in the URL.
+- **Caching with a version key:** `@st.cache_data` keyed on "how many profiles + latest research time", so fit scores recompute only when research changes.
+- **Cost accounting:** count input and output tokens separately: paid prices differ (output ~4× input), and gpt-oss's thinking counts as output.
+- **Cost vs throughput:** on the free tier the limit is tokens/minute and tokens/day, not dollars. Paying buys speed.
+
 ## Bugs and challenges solved
 - **Phase 0: `ImportError: DLL load failed ... An Application Control policy has blocked this file`.**
   Symptom: importing `anthropic` crashed inside `pydantic_core`. Process: the traceback ended at a native `.pyd`, so this was the OS refusing to load a binary, not a Python bug. Checked the registry: Windows **Smart App Control** is on (enforcing). Compared signatures: Python's own `_ssl.pyd` is `Valid`, `_pydantic_core...pyd` is `NotSigned`. Cause: Smart App Control blocks unsigned native code without good reputation. Fix: run Python inside **WSL2** (Ubuntu), where SAC doesn't apply, instead of turning off a security feature. Code stays in the Windows folder; the venv lives in Linux at `~/.venvs/job-scout`.
@@ -157,7 +182,12 @@ _What it does, who it's for, the tech stack, in 3–4 sentences._
 - **Phase 3: "grounded" contact emails that weren't theirs.** SigTuple's profile listed `ananya@hospital.com`: example addresses printed on their contact page. Grounding passed them (the text IS on the page). Lesson: grounding proves *where* a fact came from, not *what it means*. Fix: the review screen flags emails not on the company's own domain. Also seen: DhiWise's site now shows a product called "Rocket" (the site check rightly refused it) and RazorThink's site is JavaScript-only (20 characters of text: our crawler doesn't run a browser).
 - **Phase 3: one bad JSON reply threw away a good draft.** Groq 400 "Failed to validate JSON" on the rewrite crashed the company. Fix: retry each call once; if the rewrite still fails, keep the earlier draft.
 
+- **Phase 4: a unit test found a real bug in my fact checker (STAR story).** Situation: I wrote tests for the grounding check, including "a dropped comma is forgiven", because the code comment said so. Task: make the tests pass honestly. Action: 4 tests failed; I checked each one asking "is the test wrong or the code?". Three were test bugs (a fake HTTP response with no stream to close; a phone number with different digits). One was real: the 85% rule needs ONE continuous matching run, so a comma in the *middle* split the quote into two ~50% halves and a true fact was thrown away. Fix: if the quote doesn't match, compare again with punctuation removed from both sides. Result: 41/41 pass, and tests prove invented words ("Uber" for "Swiggy") are still rejected. Lesson: a comment says what the code *should* do; only a test shows what it *does*.
+- **Phase 4: the review page opened the wrong company.** Clicking "Write the draft" for Searce opened Codemancers (first in the list). Process: checked the data first (Searce WAS in the draftable list), so the bug was the hand-over between pages, not the database. Fix: put the company in the URL (`?domain=searce.com`) instead of session state. Also better: survives refresh and can be bookmarked.
+- **Phase 4: a first click "did nothing".** In browser testing the page had scrolled between my screenshot and the click, so it hit empty space. Lesson: click elements by reference, not by pixel position.
+
 ## What I'd improve next
+- Phase 4: pass a `log` function into each pipeline step instead of capturing stdout (needed before >1 user); tests for the judge's code checks and context assembly; CI (GitHub Actions running pytest on every push); measure drafting's in/out token split; phone grounding that treats `080...` and `+91 80...` as the same number.
 - Phase 3: MMR (pick passages that are relevant AND different from each other); a different model as judge; keep draft history; ~~use the fit score to rank all companies before researching them~~ (done: `drafts rank`); fetch homepage meta descriptions for the 18 companies with none.
 - Phase 2b: hybrid (pipeline first, agent only when the profile is thin); give the agent the homepage at the start; check the final URL's domain after redirects (both sides followed hasura.io → promptql.io); retry a step once on malformed output in 2a too; run each company 3× to average out noise.
 - ~~Read each company's homepage to confirm it matches the name~~ → done in Phase 2a (code check + LLM verdict).

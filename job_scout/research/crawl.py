@@ -27,6 +27,38 @@ from job_scout.companies.normalize import domain_of
 SKIP_EXTENSIONS = (".pdf", ".jpg", ".jpeg", ".png", ".gif", ".svg", ".webp", ".zip", ".mp4", ".doc", ".docx", ".xml")
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
+# Phase 4: error handling. Which failures are worth a second try (see PoliteSession._get_with_retry).
+RETRY_STATUSES = {429, 500, 502, 503, 504}
+MAX_RETRY_WAIT = 30  # seconds; a site asking for longer is skipped, not waited for
+
+
+def _retry_after_seconds(r: requests.Response) -> float | None:
+    try:
+        return float(r.headers.get("Retry-After", ""))
+    except ValueError:
+        return None  # missing, or an HTTP date instead of seconds: use our own backoff
+
+
+def _describe_error(e: requests.RequestException) -> str:
+    """Network errors -> words a person understands (shown in 'skipped' and on the UI)."""
+    if isinstance(e, requests.Timeout):
+        return "timed out (site too slow or down)"
+    if isinstance(e, requests.exceptions.SSLError):
+        return "broken HTTPS certificate"
+    if isinstance(e, requests.ConnectionError):
+        return "could not connect (site down or domain gone)"
+    return f"request failed ({type(e).__name__})"
+
+
+def _describe_status(status: int) -> str:
+    if status in (401, 403):
+        return f"blocked: HTTP {status} (the site refuses bots)"
+    if status == 429:
+        return "blocked: HTTP 429 (too many requests), still refused after a retry"
+    if status in (404, 410):
+        return f"page not found (HTTP {status})"
+    return f"HTTP {status}"
+
 
 @dataclass
 class Page:
@@ -85,15 +117,49 @@ class PoliteSession:
         self.last_request = time.monotonic()
         return self.http.get(url, timeout=self.cfg["timeout_seconds"], allow_redirects=True)
 
+    def _get_with_retry(self, url: str) -> requests.Response:
+        """GET, retrying TEMPORARY failures (Phase 4). Raises the last error if every try fails.
+
+        Temporary = it might work in a few seconds: a timeout, a dropped connection, or the server
+        saying "too busy" (429) / "broken right now" (500, 502, 503, 504).
+        NOT retried: 403 "forbidden" (a firewall blocking bots won't change its mind), 404, and
+        certificate (SSL) errors. Retrying those just wastes time and the site's patience.
+        Wait: the site's own Retry-After header if it sends one (capped), else 2 s, 4 s, ...
+        """
+        retries = self.cfg.get("retries", 1)
+        for attempt in range(retries + 1):
+            try:
+                r = self._get(url)
+            except requests.exceptions.SSLError:
+                raise  # a broken certificate stays broken
+            except (requests.Timeout, requests.ConnectionError):
+                if attempt == retries:
+                    raise
+                wait = 2 ** (attempt + 1)
+            else:
+                if r.status_code not in RETRY_STATUSES or attempt == retries:
+                    return r
+                wait = _retry_after_seconds(r) or 2 ** (attempt + 1)
+            time.sleep(min(wait, MAX_RETRY_WAIT))
+        raise AssertionError("unreachable")
+
     def fetch_html(self, url: str) -> tuple[str, str] | None:
-        """Return (final_url, html), or None if it isn't a readable HTML page."""
+        """Return (final_url, html), or None if it isn't a readable HTML page.
+        On None, `self.last_error` says why (shown in the skipped list and on the UI)."""
+        self.last_error = ""
         try:
-            r = self._get(url)
-        except requests.RequestException:
+            r = self._get_with_retry(url)
+        except requests.RequestException as e:
+            self.last_error = _describe_error(e)
             return None
-        if r.status_code >= 400 or "html" not in r.headers.get("Content-Type", "html"):
+        if r.status_code >= 400:
+            self.last_error = _describe_status(r.status_code)
+            return None
+        if "html" not in r.headers.get("Content-Type", "html"):
+            self.last_error = f"not a web page ({r.headers.get('Content-Type')})"
             return None
         if len(r.content) > self.cfg["max_page_bytes"]:
+            self.last_error = f"page too big ({len(r.content) // 1000} KB)"
             return None
         # Encoding bug fix: if the server doesn't say which encoding (no "charset=" in
         # Content-Type), requests assumes Latin-1 (an old web default) and UTF-8 text turns
@@ -200,7 +266,7 @@ def crawl(start_url: str) -> CrawlResult:
         return CrawlResult(start_url, [], ["robots.txt disallows the homepage"])
     home = session.fetch_html(start_url)
     if not home:
-        return CrawlResult(start_url, [], ["homepage did not load"])
+        return CrawlResult(start_url, [], [f"homepage did not load: {session.last_error}"])
     home_url, home_html = home
     pages = [Page(home_url, "home", *html_to_text(home_html))]
 
@@ -210,7 +276,7 @@ def crawl(start_url: str) -> CrawlResult:
             continue
         fetched = session.fetch_html(url)
         if not fetched:
-            skipped.append(f"{page_type} page did not load: {url}")
+            skipped.append(f"{page_type} page did not load ({session.last_error}): {url}")
             continue
         final_url, html = fetched
         if any(p.url == final_url for p in pages):

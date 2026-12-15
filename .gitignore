@@ -11,3 +11,6 @@ __pycache__/
 data/
 *.db
 chroma/
+
+# Test runner cache
+.pytest_cache/

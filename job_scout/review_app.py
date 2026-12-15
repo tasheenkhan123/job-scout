@@ -16,7 +16,7 @@ import json
 
 import streamlit as st
 
-from job_scout import db
+from job_scout import db, llm
 from job_scout.drafts import cv as cvmod
 from job_scout.drafts import judge
 from job_scout.drafts.context import Context
@@ -36,7 +36,13 @@ if not rows:
     st.info("No researched companies yet. Run: python -m job_scout.research <domain>")
     st.stop()
 labels = {r["domain"]: f"{ICON.get(r['status'], '·')} {r['name']}" for r in rows}
-domain = st.sidebar.radio("Company", list(labels), format_func=labels.get)
+# Phase 4: the open company lives in the URL (?domain=searce.com): the Find page links here with it, a
+# refresh keeps it, and it can be bookmarked. (A session_state hand-over was tried first and lost the value.)
+options = list(labels)
+wanted = st.query_params.get("domain")
+domain = st.sidebar.radio("Company", options, index=options.index(wanted) if wanted in labels else 0,
+                          format_func=labels.get)
+st.query_params["domain"] = domain
 done = sum(r["status"] == "approved" for r in rows)
 st.sidebar.progress(done / len(rows), text=f"{done}/{len(rows)} approved")
 
@@ -49,10 +55,14 @@ draft_row = db.get_draft(conn, domain)
 def regenerate() -> None:
     with st.spinner("Writing and judging (2-4 LLM calls, about 1-3 minutes on the free tier)..."):
         log = []
+        before = (llm.usage.calls, llm.usage.prompt_tokens, llm.usage.completion_tokens)
         try:
             draft_one(conn, domain, cv, log=log.append)
         except Exception as e:  # show any failure on the page instead of a crash screen
             st.error(f"Drafting failed: {e}")
+        calls, tin, tout = (a - b for a, b in zip(
+            (llm.usage.calls, llm.usage.prompt_tokens, llm.usage.completion_tokens), before))
+        log.append(f"cost: {calls} LLM calls · {tin + tout:,} tokens ({tin:,} in / {tout:,} out)")  # Phase 4
         st.session_state["log"] = log
     for key in (f"subject_{domain}", f"body_{domain}"):  # forget the old widget text
         st.session_state.pop(key, None)

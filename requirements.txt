@@ -12,3 +12,5 @@ chromadb==1.5.9       # vector database (embedded, saved to data/chroma/)
 # Phase 3: email drafter
 pypdf==7.3.1          # read the text out of a PDF CV (pure Python, tiny)
 streamlit==1.68.0     # review screen: a Python script becomes a web page (big: pulls pandas, pyarrow)
+# Phase 4: tests (dev only; not needed to run the app)
+pytest==9.0.2         # test runner: plain assert statements, fixtures, monkeypatch
