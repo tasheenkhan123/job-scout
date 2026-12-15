@@ -1,0 +1,25 @@
+# Streamlit settings for this project (read automatically when Streamlit starts from the project folder).
+# Phase 4 UI polish: one calm light theme instead of the default, so every page looks consistent.
+
+[theme]
+base = "light"
+primaryColor = "#4F46E5"            # indigo: buttons, selected items, links (the ONE accent colour)
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F5F6FA" # panels, inputs, sidebar
+textColor = "#1F2937"                # dark slate, softer than pure black
+linkColor = "#4F46E5"
+borderColor = "#E5E7EB"
+dataframeHeaderBackgroundColor = "#F5F6FA"
+showWidgetBorder = true
+baseRadius = "0.6rem"                # rounded corners everywhere
+buttonRadius = "0.6rem"
+headingFontWeights = [700, 650, 600]
+
+[theme.sidebar]
+backgroundColor = "#F5F6FA"
+
+[server]
+headless = true
+
+[browser]
+gatherUsageStats = false

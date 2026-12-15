@@ -12,7 +12,7 @@ import argparse
 
 import openai
 
-from job_scout import db
+from job_scout import db, llm
 from job_scout.drafts import cv as cvmod
 from job_scout.drafts import rank
 from job_scout.drafts.drafter import draft_one
@@ -57,6 +57,9 @@ def main() -> None:
         print(f"\n=== {domain} ===")
         try:
             draft, _ = draft_one(conn, domain, cv)
+        except llm.DailyLimit as e:  # the quota is gone for every company, not just this one: stop
+            print(f"  STOPPED: {e}\n  Not drafted yet: {' '.join(domains[domains.index(domain):])}")
+            break
         except (ValueError, RuntimeError, openai.BadRequestError) as e:  # bad JSON, cut-off reply, Groq 400
             print(f"  FAILED: {e}")
             continue

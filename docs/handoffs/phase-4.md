@@ -65,6 +65,15 @@ Open http://localhost:8501. Start the server in the background. First page load 
   the command), review in the app; (2) optional live mock interview from `docs/interview-qa.md`.
 - Groq usage today: ~1 research + 1 draft (~15k tokens).
 
+## After Phase 4 (same day, her request)
+- New resume parsed (`C:\Users\tashe\Downloads\Tasheen Khan - Resume.pdf`): 3 projects, 31 skills, 0 warnings. Job Scout is
+  now ON the PDF, so `data/cv_extra.md` was renamed `cv_extra.md.old` (else it's counted twice). Old cv.json backed up
+  as `data/cv.json.bak-2026-12-16`. `drafts draft` now stops on `llm.DailyLimit`. Top-10 drafts run: log in
+  `data/drafts_top10.log`.
+- UI redesign (she disliked the look): `.streamlit/config.toml` light theme (indigo accent); Find page = summary metrics,
+  search bar, filterable table with fit bars + clickable rows, company card with progress track and actions; review page
+  = header badges, email tabs (Edit / Preview & copy / Checks), facts + RAG tabs, back link. Checked at 1440 px wide.
+
 ## Concepts learned this phase
 - Unit tests, fixtures, monkeypatch/test doubles, offline tests; a failing test has two suspects (test or code)
 - Transient vs permanent errors, Retry-After, fail soft per item / hard on shared limits

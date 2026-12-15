@@ -8,6 +8,9 @@ This page only CALLS the existing pipeline functions; it contains no pipeline lo
     research -> research.__main__.research_one                           (Phase 2a)
     draft    -> the review page, which calls drafts.drafter.draft_one    (Phase 3)
 So the command line and the UI can never disagree about how a step works.
+
+Layout (UI polish): summary numbers on top, a search bar, then a master-detail view: the company
+table on the left (click a row), the selected company's card on the right with its next action.
 """
 
 import contextlib
@@ -57,8 +60,8 @@ def show_run(title: str) -> None:
     run = st.session_state.get("last_run")
     if run and run["title"] == title:
         del st.session_state["last_run"]  # show once
-        (st.error if run["error"] else st.success)(f"{title}: {run['error'] or 'done'} · {run['cost']}")
-        with st.expander("Log", expanded=bool(run["error"])):
+        state = "error" if run["error"] else "complete"
+        with st.status(f"{title}: {run['error'] or 'done'} · {run['cost']}", state=state, expanded=bool(run["error"])):
             st.code(run["log"] or "(no output)", language=None)
 
 
@@ -74,110 +77,167 @@ def fit_scores(_profiles_version: str) -> dict[str, tuple[float, str]]:
     return {f.domain: (round(f.score, 2), f.matched) for f in fits}
 
 
+def chips(values: list[str], color: str) -> str:
+    """Values as small coloured tags (Streamlit markdown badges). Brackets would end the badge, so swap them."""
+    clean = (v.replace("[", "(").replace("]", ")") for v in values)
+    return " ".join(f":{color}-badge[{v}]" for v in clean)
+
+
+# ---------- Header + summary numbers --------------------------------------------------
 st.title("Job Scout")
-st.caption("Find small companies → research them → draft an email you review. Nothing is ever sent.")
+st.caption("Find small companies, research what they really do, and draft an email you review yourself. "
+           "Nothing is ever sent.")
 
-# ---------- Step 1: search -------------------------------------------------------------
-st.header("1 · Search")
-industries = ", ".join(cfg["osm"]["industry_tags"])
-c1, c2 = st.columns(2)
-city = c1.text_input("City", value=st.session_state.get("city", "bengaluru")).strip().lower()
-industry = c2.text_input("Industry", value=st.session_state.get("industry", "software"),
-                         help=f"OpenStreetMap knows: {industries}. Other words only use the LLM source.").strip().lower()
-st.session_state.update(city=city, industry=industry)
+st.session_state.setdefault("city", "bengaluru")
+st.session_state.setdefault("industry", "software")
+city, industry = st.session_state["city"], st.session_state["industry"]
 
-if st.button("Run a new search", help="OpenStreetMap + about 5 LLM calls (brainstorm + size estimates) "
-                                      "+ a check that every website loads. Takes a few minutes."):
-    with st.spinner(f"Searching {industry} companies in {city}..."):
-        def search():
-            companies = find_companies(city, industry)
-            return db.upsert_companies(conn, companies)
-        saved, log, cost, error = run_logged(search)
-    st.session_state["last_run"] = {"title": "Search", "log": log, "cost": cost,
-                                    "error": error or ("" if saved else "nothing saved")}
-    st.rerun()
-show_run("Search")
-
-# ---------- Step 2: companies, best fit first -------------------------------------------
 rows = db.list_companies(conn, city, industry, exclude_sizes=DROP)
-if not rows:
-    st.info(f"No saved companies for '{industry}' in '{city}' yet. Click **Run a new search**.")
-    st.stop()
-
 profiles = {r["domain"]: r for r in conn.execute("SELECT domain, site_ok, facts_kept, site_flags, researched_at FROM profiles")}
 drafts = {r["domain"]: r["status"] for r in conn.execute("SELECT domain, status FROM drafts")}
+domains_here = {r["domain"] for r in rows}
+
+m1, m2, m3, m4 = st.columns(4)
+m1.metric("Companies", len(rows), border=True, help="Small/mid companies saved for this search (large ones hidden)")
+m2.metric("Researched", sum(1 for d in domains_here if profiles.get(d) and profiles[d]["site_ok"]), border=True)
+m3.metric("Drafts", sum(1 for d in domains_here if d in drafts), border=True)
+m4.metric("Approved", sum(1 for d in domains_here if drafts.get(d) == "approved"), border=True)
+
+# ---------- Search bar -----------------------------------------------------------------
+with st.container(border=True):
+    c1, c2, c3 = st.columns([2, 2, 1.2], vertical_alignment="bottom")
+    new_city = c1.text_input("City", value=city, icon=":material/location_on:").strip().lower()
+    new_industry = c2.text_input("Industry", value=industry, icon=":material/work:",
+                                 help="OpenStreetMap knows: " + ", ".join(cfg["osm"]["industry_tags"])
+                                      + ". Other words use only the LLM source.").strip().lower()
+    run_search = c3.button("New search", icon=":material/travel_explore:", width="stretch",
+                           help="OpenStreetMap + about 5 LLM calls + a check that every website loads. A few minutes.")
+    if (new_city, new_industry) != (city, industry):  # typing a new city/industry shows what's saved for it
+        st.session_state.update(city=new_city, industry=new_industry, selected=None)
+        st.rerun()
+    if run_search:
+        with st.spinner(f"Searching {industry} companies in {city}..."):
+            def search():
+                return db.upsert_companies(conn, find_companies(city, industry))
+            _, log, cost, error = run_logged(search)
+        st.session_state["last_run"] = {"title": "Search", "log": log, "cost": cost, "error": error}
+        st.rerun()
+    show_run("Search")
+
+if not rows:
+    st.info(f"No saved companies for **{industry}** in **{city}** yet. Click **New search**.", icon=":material/search:")
+    st.stop()
+
+# ---------- Master (table) / detail (card) ---------------------------------------------
 version = f"{len(profiles)}-{max((p['researched_at'] for p in profiles.values()), default='')}"
 fits = fit_scores(version)
 
 
-def research_label(domain: str) -> str:
+def stage(domain: str) -> str:
     p = profiles.get(domain)
-    if p is None:
-        return "–"
-    return f"✅ {p['facts_kept']} facts" if p["site_ok"] else "⚠ not usable"
+    if drafts.get(domain) == "approved":
+        return "✅ Approved"
+    if domain in drafts:
+        return "📝 Drafted"
+    if p and p["site_ok"]:
+        return f"🔎 Researched ({p['facts_kept']} facts)"
+    if p:
+        return "⚠️ Site not usable"
+    return "Found"
 
 
 table = sorted(
-    ({"fit": fits.get(r["domain"], (None, ""))[0], "company": r["name"], "domain": r["domain"],
-      "size": r["size"] or "unknown", "researched": research_label(r["domain"]),
-      "draft": drafts.get(r["domain"], "–"), "best match": fits.get(r["domain"], (None, ""))[1],
-      "description": r["description"] or ""} for r in rows),
+    ({"company": r["name"], "fit": fits.get(r["domain"], (None, ""))[0], "status": stage(r["domain"]),
+      "size": r["size"] or "unknown", "website": r["website"], "domain": r["domain"],
+      "matches": fits.get(r["domain"], (None, ""))[1], "about": r["description"] or ""} for r in rows),
     key=lambda t: (t["fit"] is None, -(t["fit"] or 0)),  # best fit first; companies with no text last
 )
 
-st.header(f"2 · Companies ({len(table)})")
-st.caption("Fit = cosine similarity between the company's description and your closest CV strength "
-           "(local embeddings, free). A sieve for you, not a decision. Large companies are hidden.")
-st.dataframe(table, hide_index=True, height=320,
-             column_config={"fit": st.column_config.NumberColumn(format="%.2f")})
+left, right = st.columns([1.35, 1], gap="large")
 
-by_domain = {t["domain"]: t for t in table}
-domain = st.selectbox(
-    "Pick a company", list(by_domain),
-    format_func=lambda d: f"{by_domain[d]['fit'] or '–'} · {by_domain[d]['company']} ({d}) · {by_domain[d]['researched']}",
-    key="find_domain",
-)
-company = db.get_company(conn, domain)
-
-# ---------- Step 3: profile (research it if needed) -------------------------------------
-st.header(f"3 · Profile: {company['name']}")
-left, right = st.columns([3, 2], gap="large")
 with left:
-    st.write(f"{company['website']} · size: {company['size'] or 'unknown'} · found by: {company['sources']}")
-    if company["description"]:
-        st.caption(f"Phase 1 description: {company['description']}")
-    prof = conn.execute("SELECT * FROM profiles WHERE domain = ?", (domain,)).fetchone()
+    st.subheader("Companies")
+    query = st.text_input("Filter", placeholder="Filter by name, domain or description", icon=":material/filter_list:",
+                          label_visibility="collapsed").strip().lower()
+    shown = [t for t in table if not query or query in f"{t['company']} {t['domain']} {t['about']}".lower()]
+    event = st.dataframe(
+        shown, hide_index=True, height=520, key="company_table", on_select="rerun", selection_mode="single-row",
+        column_order=["company", "fit", "status", "size", "website"],
+        column_config={
+            "company": st.column_config.TextColumn("Company", width="medium"),
+            "fit": st.column_config.ProgressColumn("Fit", format="%.2f", min_value=0, max_value=0.6, width="small",
+                                                   help="Similarity to your closest CV strength (local embeddings, "
+                                                        "free). ~0.45+ is a strong match. A sieve, not a decision."),
+            "status": st.column_config.TextColumn("Status", width="medium"),
+            "size": st.column_config.TextColumn("Size", width="small"),
+            "website": st.column_config.LinkColumn("Website", display_text=r"https?://(?:www\.)?([^/:]+).*"),
+        },
+    )
+    if event.selection.rows:  # a click selects a company; remember it (the table can lose its selection on re-runs)
+        st.session_state["selected"] = shown[event.selection.rows[0]]["domain"]
+    st.caption(f"{len(shown)} of {len(table)} shown · best fit first · large companies hidden · click a row to open it")
+
+domain = st.session_state.get("selected")
+if domain not in domains_here:
+    domain = table[0]["domain"]  # nothing picked yet: show the best fit
+company = db.get_company(conn, domain)
+prof = conn.execute("SELECT * FROM profiles WHERE domain = ?", (domain,)).fetchone()
+draft_status = drafts.get(domain)
+fit, matched = fits.get(domain, (None, ""))
+
+with right, st.container(border=True):
+    st.subheader(company["name"])
+    line = f"[{company['domain']}]({company['website']}) · {company['size'] or 'unknown'} size"
+    if fit is not None:
+        line += f" · fit **{fit:.2f}**"
+    st.markdown(line)
+    if matched:
+        st.caption(f"Closest to your strength: *{matched}*")
+
+    # Progress track: where this company is in the flow
+    usable = bool(prof and prof["site_ok"])
+    steps = [("Found", True), ("Researched", usable), ("Drafted", draft_status is not None),
+             ("Approved", draft_status == "approved")]
+    st.markdown(" → ".join(f":green-badge[✓ {name}]" if done else f":gray-badge[{name}]" for name, done in steps))
+
     if prof is None:
-        st.info("Not researched yet.")
-    elif not prof["site_ok"]:
-        st.warning(f"Researched, but the website isn't usable: {prof['site_flags'] or 'no reason saved'}")
+        st.info(company["description"] or "No description yet.", icon=":material/info:")
+        st.write("Not researched yet. Research reads up to 7 of their pages politely and extracts facts, "
+                 "each with a source quote that code checks.")
+    elif not usable:
+        st.warning(f"The website isn't usable: {prof['site_flags'] or 'no reason saved'}", icon=":material/warning:")
     else:
         p = json.loads(prof["profile_json"])
         if p.get("what_they_do"):
-            st.write(f"**What they do:** {p['what_they_do']['value']} ([source]({p['what_they_do']['source_url']}))")
-        for kind in ("products", "clients", "tech_stack"):
-            if p.get(kind):
-                st.write(f"**{kind.replace('_', ' ').title()}:** " + "; ".join(f["value"] for f in p[kind]))
-        st.caption(f"{prof['facts_kept']} facts kept, {prof['facts_dropped']} dropped by the grounding check · "
-                   f"researched {prof['researched_at'][:10]}" + (f" · flags: {prof['site_flags']}" if prof["site_flags"] else ""))
-with right:
-    label = "Research again" if prof else "Research this company"
-    if st.button(label, type="primary" if prof is None else "secondary",
-                 help="Crawl up to 7 pages politely (robots.txt, 1 s between requests), then 1 LLM call "
-                      "(~3-5k tokens) for the grounded profile, then embed the pages (free)."):
+            st.markdown(f"**What they do**  \n{p['what_they_do']['value']} "
+                        f"[↗]({p['what_they_do']['source_url']})")
+        for kind, label, color in (("products", "Products & services", None), ("clients", "Clients", "blue"),
+                                   ("tech_stack", "Tech stack", "violet")):
+            values = [f["value"] for f in p.get(kind) or []]
+            if not values:
+                continue
+            st.markdown(f"**{label}**")
+            if color:
+                st.markdown(chips(values, color))
+            else:
+                st.markdown("\n".join(f"- {v}" for v in values[:6]))
+        st.caption(f"{prof['facts_kept']} facts kept · {prof['facts_dropped']} dropped by the grounding check · "
+                   f"researched {prof['researched_at'][:10]}")
+
+    st.divider()
+    b1, b2 = st.columns(2)
+    if usable:
+        if b1.button("Open draft" if draft_status else "Write the draft", type="primary", width="stretch",
+                     icon=":material/edit_note:", help="Opens the review screen. Writing a draft = 2-4 LLM calls."):
+            st.switch_page("review_app.py", query_params={"domain": domain})  # the URL says which company to open
+    research_btn = (b2 if usable else b1).button(
+        "Research again" if prof else "Research this company", type="secondary" if usable else "primary",
+        width="stretch", icon=":material/manage_search:",
+        help="Crawl up to 7 pages (robots.txt, 1 s between requests), 1 LLM call (~4k tokens), embed the pages (free).")
+    if research_btn:
         with st.spinner(f"Researching {company['name']} (about 15-60 s)..."):
             _, log, cost, error = run_logged(research_one, conn, company)
-        st.session_state["last_run"] = {"title": "Research", "log": log, "cost": cost, "error": error}
+        st.session_state.update(last_run={"title": "Research", "log": log, "cost": cost, "error": error},
+                                selected=domain)
         st.rerun()
     show_run("Research")
-
-# ---------- Step 4: the draft ------------------------------------------------------------
-st.header("4 · Draft")
-if prof is None or not prof["site_ok"]:
-    st.caption("A draft needs a usable profile first (step 3).")
-else:
-    status = drafts.get(domain)
-    st.write(f"Draft status: **{status or 'no draft yet'}**")
-    if st.button("Open the draft screen →" if status else "Write the draft →", type="primary",
-                 help="Opens the review screen for this company. Writing a draft there = 2-4 LLM calls (~20k tokens)."):
-        st.switch_page("review_app.py", query_params={"domain": domain})  # the URL says which company to open

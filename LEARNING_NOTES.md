@@ -50,6 +50,7 @@ Researching 50 companies + drafting 10 costs about $0.12-0.19 on a paid tier, or
 | Passing the company between pages (4) | URL query parameter `?domain=...` | Survives refresh, bookmarkable, one source of truth | `st.session_state` hand-over (lost the value in my test) |
 | Crawler retries (4) | Retry once on timeout / connection drop / 429 / 5xx; never on 403, 404 or SSL errors; say WHY a page failed | Temporary failures often pass on a 2nd try; permanent ones never do, and hammering a site that blocks bots is rude | No retries (one blip loses a company); `tenacity`; retry everything |
 | Daily quota (4) | Own `DailyLimit` error; a batch stops instead of marking the rest "failed" | The failure is the quota's, not the company's | Catch it like any other error (wrong data saved) |
+| UI polish (4) | Stay in Streamlit; custom light theme in `.streamlit/config.toml`; master-detail Find page (click a row → company card with a Found → Researched → Drafted → Approved track); review page in tabs (Edit / Preview & copy / Checks) | The problem was the design, not the tool; a React + API rewrite = days for the same features | React/Next.js frontend + FastAPI (full control, much more code); custom CSS injection (fragile across Streamlit versions) |
 | Tests (4) | pytest, offline: network blocked in `conftest.py`, LLM replies and HTTP answers faked with `monkeypatch` | Fast (2 s), free, same answer every run | Tests that call Groq (cost, flaky); `unittest` (more boilerplate) |
 
 ## Concepts and terms
@@ -152,6 +153,8 @@ Researching 50 companies + drafting 10 costs about $0.12-0.19 on a paid tier, or
 - **Multi-page Streamlit:** `st.navigation` + `st.Page`; `st.switch_page(..., query_params=...)` moves between pages and carries data in the URL.
 - **Caching with a version key:** `@st.cache_data` keyed on "how many profiles + latest research time", so fit scores recompute only when research changes.
 - **Cost accounting:** count input and output tokens separately: paid prices differ (output ~4× input), and gpt-oss's thinking counts as output.
+- **Master-detail layout:** a list on one side, the selected item's details on the other (like an email inbox). One click instead of a separate picker.
+- **Theming through config, not CSS:** colours, corners and borders set once in `.streamlit/config.toml`; every page follows. Custom CSS would break when Streamlit changes its HTML.
 - **Cost vs throughput:** on the free tier the limit is tokens/minute and tokens/day, not dollars. Paying buys speed.
 
 ## Bugs and challenges solved
