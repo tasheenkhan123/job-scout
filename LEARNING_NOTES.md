@@ -34,6 +34,12 @@ _What it does, who it's for, the tech stack, in 3–4 sentences._
 | Agent caps (2b) | 8 steps, 3,000 chars per page, stop if conversation > ~6,000 tokens, stop after 2 failed steps | Every step re-sends everything; one request must fit 8,000 tokens/min | 6 steps / 2,000 chars (cheaper, misses pages), 12 / 4,000 (requests too big) |
 | Stop condition (2b) | `finish()` tool, OR a reply with no tool call, OR a cap; then 2a's extractor + `ground()` on the agent's pages | Only the page choice differs from 2a = fair test; one last request with all pages + a big reply wouldn't fit | Agent writes the profile itself in `finish(profile)` |
 | Agent's knowledge base (2b) | Scratch Chroma collection `agent_pages`: only pages this run fetched | Fair (no free 2a data); lets it look inside long pages it only saw 3,000 chars of | Search all of Chroma (realistic memory, unfair test) |
+| CV input (3) | LLM parses the CV once into `data/cv.json`; phone + email removed by code before the LLM sees it | Small prompts; strengths drive the search; the judge checks claims against it | Hand-written cv.yaml; raw CV in every prompt |
+| Retrieval (3) | Checked profile facts + one Chroma search per strength, keep the 3 closest chunks | Embeddings are local, so extra searches are free; I know which strength matched | Profile only; 8 chunks |
+| Quality check (3) | Code checks (countable rules) + LLM judge checklist (yes/no + reason), max 1 rewrite | Free + exact where possible; meaning needs an LLM; a checklist says exactly what to fix | Judge only flags; code only; "rate 1-10" |
+| Fixed text (3) | Greeting + signature added by code | The model forgot the signature in test 1 ("model suggests, code decides") | Ask the model |
+| Picking the top 10 (3) | Free fit ranking: embed every company's one-liner (or researched "what they do") + my strengths locally, score = similarity to my CLOSEST strength, then a human sieve | 0 LLM tokens for 117 companies; daily quota saved for research + drafts | LLM rates each company (costs tokens, biased); research everything first (~117 calls); pick by hand |
+| Review screen (3) | Streamlit on 127.0.0.1, human approves, nothing is sent | A real page in a few lines of Python; localhost-only | CLI review |
 
 ## Concepts and terms
 ### Working with Claude
@@ -107,6 +113,22 @@ _What it does, who it's for, the tech stack, in 3–4 sentences._
 - **Noise vs signal:** one run per company and LLM output varies (Reckonsys: 7 / 15 / 11 facts), so ±3 facts is noise; 3× tokens on every site is signal.
 - **Hybrid / escalation:** cheap pipeline first, agent only when the result is thin. Most companies cost 1 call.
 
+### Phase 3: email drafter
+- **Context assembly:** choosing exactly what the LLM sees for one task (here: checked facts + 3 passages + a short CV). Less, but relevant, beats everything.
+- **RAG per strength:** search the company's pages once for each of my strengths; the closest passages are the "why you" link. The distance doubles as a free **fit score** (Nilenso 0.50 = good fit, Fenopix 0.79 = weak).
+- **Prompt engineering:** give a fixed shape (hook, proof, ask), numbered sources (F1, C1) to cite, and rules a program could check ("90-150 words"), not vibes ("be concise").
+- **LLM-as-judge:** a second LLM call grades the draft against a checklist. Yes/no + reason per rule is more consistent than a 1-10 score and tells the writer what to fix.
+- **Calibrating a judge:** test the tester. My first judge passed a bad email 12/12; I re-ran it on that known-bad draft until it failed the right 5 checks.
+- **Leniency / self-preference bias:** a model tends to approve text written in its own style. Same model as writer and judge = shared blind spots, so a human still reviews.
+- **Hallucinated links:** "make the link explicit" pushed the writer to invent one ("I often need real-time charts"). Fix: only use CV wording, and say honestly when the link is weak.
+- **Code checks vs LLM checks:** countable things (length, banned words, signature) in code: free, exact, instant. Meaning (is the hook specific? is it true?) needs the LLM. "The model suggests, the code decides."
+- **Human in the loop:** the system only drafts; I approve every email and send it myself.
+- **Data minimisation:** only send what's needed: my phone and email are removed before the CV goes to the LLM.
+- **Streamlit:** a Python script becomes a web page. The whole script re-runs on every click; `st.session_state` keeps values between runs. SQLite connections can't cross threads, so I open one per run.
+- **Fit ranking with embeddings:** put companies and my strengths on the same "map of meaning"; cosine similarity (1 = same direction) says how close. One matrix multiply scores every company against every strength. Use the MAX over strengths: one strong link is enough for an email.
+- **A query that matches everything ranks nothing:** a generic target ("builds software") scored every agency ~0.5 and buried real fits. Useful queries must *discriminate*.
+- **Binding to 127.0.0.1:** a server on 0.0.0.0 is reachable from other devices on the Wi-Fi; 127.0.0.1 = this laptop only.
+
 ## Bugs and challenges solved
 - **Phase 0: `ImportError: DLL load failed ... An Application Control policy has blocked this file`.**
   Symptom: importing `anthropic` crashed inside `pydantic_core`. Process: the traceback ended at a native `.pyd`, so this was the OS refusing to load a binary, not a Python bug. Checked the registry: Windows **Smart App Control** is on (enforcing). Compared signatures: Python's own `_ssl.pyd` is `Valid`, `_pydantic_core...pyd` is `NotSigned`. Cause: Smart App Control blocks unsigned native code without good reputation. Fix: run Python inside **WSL2** (Ubuntu), where SAC doesn't apply, instead of turning off a security feature. Code stays in the Windows folder; the venv lives in Linux at `~/.venvs/job-scout`.
@@ -129,7 +151,14 @@ _What it does, who it's for, the tech stack, in 3–4 sentences._
 - **Phase 2b: the agent "skipped" the homepage and rejected a real company.** Reckonsys: the agent called `list_links` on the homepage but never `fetch_page`, so the homepage text (with the company name) never reached the extractor, which then said "site doesn't match". Lesson: a pipeline guarantees steps an agent may skip; put must-have steps in code (give the agent the homepage up front).
 - **Phase 2b: 2a crashed with `400 Failed to generate JSON`.** A "bad request" error, but caused by the model's random output breaking JSON mode, not by our request. `research_one` only caught ValueError/RuntimeError. Fix: also catch `openai.BadRequestError` and record it as a failure. Found only because the experiment ran many calls.
 
+- **Phase 3: my LLM judge passed a bad email 12/12 (STAR story).** Situation: first test draft had no sign-off, one paragraph, two asks and a generic hook, yet every check passed. Task: make the quality check catch real problems. Action: diagnosed leniency (same model judging its own style, vague rules); made rules concrete with FAIL examples, added checks (one ask, specific subject, 3 paragraphs in code), moved the signature into code; then **re-judged the same bad draft**: it failed exactly the 5 right checks. Result: the next drafts got rejected for invented claims and fixed in the rewrite. Lesson: test your tester with a known-bad example.
+- **Phase 3: the writer invented facts to make the email stronger.** "I often need real-time sales charts" (not in my CV). Cause: the prompt demanded an explicit link even when none existed. Fix: project details only from CV lines; an honest weak link is allowed; the judge checks claims about me in every paragraph.
+- **Phase 3: my ranking put generic agencies on top.** First run: 7 of the top 8 matched the same generic "software products" target, not my strengths. Process: looked at the `matched` column, saw one query winning everything. Fix: dropped that target; AI companies and the ones I'd already researched moved up. Embeddings also can't tell a dead company or a sold domain (atom.com, ZestMoney): a human sieve is still needed.
+- **Phase 3: "grounded" contact emails that weren't theirs.** SigTuple's profile listed `ananya@hospital.com`: example addresses printed on their contact page. Grounding passed them (the text IS on the page). Lesson: grounding proves *where* a fact came from, not *what it means*. Fix: the review screen flags emails not on the company's own domain. Also seen: DhiWise's site now shows a product called "Rocket" (the site check rightly refused it) and RazorThink's site is JavaScript-only (20 characters of text: our crawler doesn't run a browser).
+- **Phase 3: one bad JSON reply threw away a good draft.** Groq 400 "Failed to validate JSON" on the rewrite crashed the company. Fix: retry each call once; if the rewrite still fails, keep the earlier draft.
+
 ## What I'd improve next
+- Phase 3: MMR (pick passages that are relevant AND different from each other); a different model as judge; keep draft history; ~~use the fit score to rank all companies before researching them~~ (done: `drafts rank`); fetch homepage meta descriptions for the 18 companies with none.
 - Phase 2b: hybrid (pipeline first, agent only when the profile is thin); give the agent the homepage at the start; check the final URL's domain after redirects (both sides followed hasura.io → promptql.io); retry a step once on malformed output in 2a too; run each company 3× to average out noise.
 - ~~Read each company's homepage to confirm it matches the name~~ → done in Phase 2a (code check + LLM verdict).
 - Phase 2a: LLM-as-judge to catch *misread* quotes; Playwright for JavaScript-only sites; pipeline crawl + LLM (only ~15% faster, Amdahl's law); paid tier or fewer tokens per company for 10×; Ollama embeddings; a lockfile.

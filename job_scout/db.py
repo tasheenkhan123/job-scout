@@ -49,6 +49,18 @@ CREATE TABLE IF NOT EXISTS profiles (
     facts_dropped INTEGER NOT NULL DEFAULT 0,  -- failed the grounding check
     researched_at TEXT NOT NULL
 );
+
+-- Phase 3: one email draft per company. Regenerating overwrites it (no history kept).
+CREATE TABLE IF NOT EXISTS drafts (
+    domain       TEXT PRIMARY KEY REFERENCES companies(domain),
+    subject      TEXT NOT NULL,
+    body         TEXT NOT NULL,
+    status       TEXT NOT NULL DEFAULT 'draft',  -- draft / approved (she approves; nothing is ever sent)
+    checks_json  TEXT,               -- the judge's checklist results for THIS text
+    context_json TEXT,               -- what the writer was given (facts + chunks), shown on the review screen
+    attempts     INTEGER NOT NULL DEFAULT 1,  -- 2 = the judge rejected the first try
+    updated_at   TEXT NOT NULL
+);
 """
 
 # ON CONFLICT ... DO UPDATE is SQLite's "upsert": insert, or update if the key exists.
@@ -164,4 +176,40 @@ def list_companies(
             WHERE city = ? AND industry = ? AND COALESCE(size, 'unknown') NOT IN ({placeholders})
             ORDER BY name COLLATE NOCASE""",
         (city, industry, *exclude_sizes),
+    ).fetchall()
+
+
+# ---------- Phase 3: drafts ----------------------------------------------------------------
+def save_draft(conn: sqlite3.Connection, domain: str, subject: str, body: str, checks_json: str | None,
+               context_json: str | None = None, attempts: int = 1, status: str = "draft") -> None:
+    """Upsert a draft. context_json=None keeps the stored context (used when she edits the text)."""
+    with conn:
+        conn.execute(
+            """INSERT INTO drafts (domain, subject, body, status, checks_json, context_json, attempts, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(domain) DO UPDATE SET
+                 subject = excluded.subject, body = excluded.body, status = excluded.status,
+                 checks_json = excluded.checks_json,
+                 context_json = COALESCE(excluded.context_json, drafts.context_json),
+                 attempts = excluded.attempts, updated_at = excluded.updated_at""",
+            (domain, subject, body, status, checks_json, context_json, attempts, _now()),
+        )
+
+
+def set_draft_status(conn: sqlite3.Connection, domain: str, status: str) -> None:
+    with conn:
+        conn.execute("UPDATE drafts SET status = ?, updated_at = ? WHERE domain = ?", (status, _now(), domain))
+
+
+def get_draft(conn: sqlite3.Connection, domain: str) -> sqlite3.Row | None:
+    return conn.execute("SELECT * FROM drafts WHERE domain = ?", (domain,)).fetchone()
+
+
+def list_draftable(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """Companies with a usable profile, plus their draft status if one exists."""
+    return conn.execute(
+        """SELECT c.domain, c.name, p.facts_kept, d.status, d.attempts
+           FROM profiles p JOIN companies c USING (domain) LEFT JOIN drafts d USING (domain)
+           WHERE p.site_ok = 1 AND p.profile_json IS NOT NULL
+           ORDER BY c.name COLLATE NOCASE"""
     ).fetchall()

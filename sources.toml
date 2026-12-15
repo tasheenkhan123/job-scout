@@ -84,3 +84,20 @@ products = ["product", "solution", "platform", "service", "feature", "what-we-do
 clients = ["client", "customer", "case-stud", "success-stor", "portfolio", "testimonial"]
 careers = ["career", "jobs", "join-us", "hiring", "work-with-us", "openings"]
 contact = ["contact", "reach-us", "get-in-touch"]
+
+# Phase 3: email drafter
+[drafts]
+ask = "an AI engineering or software engineering internship"  # what every email asks for
+max_words = 150             # body length limit (checked in code)
+chunks = 3                  # Chroma chunks per company (the RAG step), on top of the profile facts
+llm_max_tokens = 2500       # reply budget per writer/judge call (gpt-oss "thinks" first)
+# Fit ranking (drafts/rank.py): her CV strengths are compared with each company, plus these
+# descriptions of the work she wants. Free (local embeddings).
+# (A generic "builds software" target was tried and dropped: it matched every agency equally.)
+rank_targets = ["AI and machine learning products built with LLMs"]
+# Cliches and filler: checked in code (free), case-insensitive. A hit = automatic rewrite.
+banned_phrases = ["hope this email finds you", "i am writing to", "passionate", "hard-working", "hardworking",
+                  "team player", "synergy", "leverage", "cutting-edge", "cutting edge", "dynamic", "fast-paced",
+                  "esteemed", "do the needful", "revert", "dear sir", "to whom it may concern", "innovative solutions",
+                  "go-getter", "out of the box", "i came across your company", "quick learner",
+                  "impressed", "excite"]

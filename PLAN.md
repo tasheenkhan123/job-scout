@@ -54,7 +54,7 @@
 - **Done when:** I can say, with evidence, when an agent beats a pipeline.
 - **Concepts:** tool calling, agent loops, agents vs pipelines, token cost
 
-### [ ] Phase 3: Personalised email drafter
+### [x] Phase 3: Personalised email drafter *(code done; the 10 final drafts wait for my updated resume)*
 **Goal:** drafts good enough that I'd actually send them.
 - Parse my CV once into structured data
 - RAG: match company facts to my strengths
