@@ -68,8 +68,13 @@ Open http://localhost:8501. Start the server in the background. First page load 
 ## After Phase 4 (same day, her request)
 - New resume parsed (`C:\Users\tashe\Downloads\Tasheen Khan - Resume.pdf`): 3 projects, 31 skills, 0 warnings. Job Scout is
   now ON the PDF, so `data/cv_extra.md` was renamed `cv_extra.md.old` (else it's counted twice). Old cv.json backed up
-  as `data/cv.json.bak-2026-12-16`. `drafts draft` now stops on `llm.DailyLimit`. Top-10 drafts run: log in
-  `data/drafts_top10.log`.
+  as `data/cv.json.bak-2026-12-16`. `drafts draft` now stops on `llm.DailyLimit`. Top-10 drafts written with the NEW CV
+  (log: `data/drafts_top10.log`). 14/14: Mantra Labs, Codemancers, Akridata (1st try), Wobot, Avaamo, SigTuple.
+  Reckonsys 13/14, Unbxd 12/14, Nilenso 10/14 (rewrite came out worse; check it). Zymr was still running at handoff:
+  see the end of the log. NONE approved yet: she reviews/edits/approves each in the app (nothing is sent).
+- Next: Phase 5 (Next.js + Tailwind frontend over a small FastAPI API) in a NEW session, proposed as a card; uses the
+  `frontend-design` plugin (installed). Wording tips for her resume: "for no clear accuracy gain"; "14-check quality
+  gate (code + LLM judge)".
 - UI redesign (she disliked the look): `.streamlit/config.toml` light theme (indigo accent); Find page = summary metrics,
   search bar, filterable table with fit bars + clickable rows, company card with progress track and actions; review page
   = header badges, email tabs (Edit / Preview & copy / Checks), facts + RAG tabs, back link. Checked at 1440 px wide.
