@@ -1,59 +1,184 @@
 "use client";
 
+import { ArrowRight, ChevronDown, Globe, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { companiesHref } from "./ui";
 import { JobStatus } from "./JobStatus";
 import { useJob } from "./useJob";
 
+// Ideas offered in the dropdowns under "Not searched yet". Anything you've already searched is listed first.
+const IDEA_INDUSTRIES = ["software", "fintech", "ai", "healthtech", "edtech"];
+const IDEA_CITIES = ["bengaluru", "pune", "hyderabad", "chennai"];
+const OTHER = "__other__";
+
+/** "ai" -> "AI", "new delhi" -> "New Delhi": 2-letter words are acronyms, the rest get a capital first letter. */
+export function nice(x: string) {
+  return x
+    .split(" ")
+    .map((w) => (w.length <= 2 ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1)))
+    .join(" ");
+}
+
 /**
- * The search bar is a sentence: "Small [software] companies in [bengaluru]".
- * Pressing Enter only SHOWS what's saved for those words (free, instant: it's just the URL).
- * "Search the web" runs Phase 1 again for them (paid: LLM calls, a few minutes) as a background job.
+ * Screen 1. Two dropdowns (Industry, City) fill in the sentence "Small [edtech] companies in [Bengaluru]".
+ * "Show companies" opens what's saved for that pair (free, instant).
+ * "Search the web for more" runs Phase 1 again (paid: LLM calls, a few minutes) as a background job,
+ * then opens the list.
  */
-export function SearchSentence({ city, industry }: { city: string; industry: string }) {
+export function SearchSentence({
+  city,
+  industry,
+  saved,
+}: {
+  city: string;
+  industry: string;
+  saved: { city: string; industry: string }[];
+}) {
   const router = useRouter();
   const [c, setC] = useState(city);
   const [i, setI] = useState(industry);
-  const target = `${c.trim().toLowerCase()}/${i.trim().toLowerCase()}`;
-  const search = useJob("search", target, () => router.refresh()); // new rows: re-run the server component
-  const shown = c.trim().toLowerCase() === city && i.trim().toLowerCase() === industry;
+  const cityN = c.trim().toLowerCase();
+  const industryN = i.trim().toLowerCase();
+  const search = useJob("search", `${cityN}/${industryN}`, () => router.push(companiesHref(cityN, industryN)));
+
+  const usedCities = [...new Set(saved.map((s) => s.city))];
+  const usedIndustries = [...new Set(saved.map((s) => s.industry))];
+  const searchedBefore = saved.some((s) => s.city === cityN && s.industry === industryN);
 
   function show(e: React.FormEvent) {
     e.preventDefault();
-    const q = new URLSearchParams({ city: c.trim().toLowerCase(), industry: i.trim().toLowerCase() });
-    router.push(`/?${q}`);
+    if (cityN && industryN) router.push(companiesHref(cityN, industryN));
   }
 
-  const word =
-    // field-sizing: content = the input grows and shrinks with its text, so the sentence reads naturally.
-    "mx-1.5 min-w-[3ch] max-w-full border-b-2 border-ink/25 bg-transparent font-extrabold text-verdigris outline-none transition-colors [field-sizing:content] focus:border-verdigris";
   return (
     <form onSubmit={show}>
+      {/* The sentence is now just a read-out of the two dropdowns: one place to change things, not two. */}
       <h1 className="text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
-        Small
-        <label className="sr-only" htmlFor="industry">Industry</label>
-        <input id="industry" value={i} onChange={(e) => setI(e.target.value)} size={Math.max(i.length, 4)} className={word} />
-        companies in
-        <label className="sr-only" htmlFor="city">City</label>
-        <input id="city" value={c} onChange={(e) => setC(e.target.value)} size={Math.max(c.length, 4)} className={word} />
+        Small <span className="text-verdigris">{industryN || "…"}</span> companies in{" "}
+        <span className="text-verdigris">{cityN ? nice(cityN) : "…"}</span>
       </h1>
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        {!shown && (
-          <button type="submit" className="btn-primary">
-            Show saved companies
-          </button>
-        )}
+
+      <div className="mt-6 grid max-w-2xl gap-4 sm:grid-cols-2">
+        <Picker label="Industry" value={i} onChange={setI} used={usedIndustries} ideas={IDEA_INDUSTRIES} placeholder="e.g. robotics" />
+        <Picker label="City" value={c} onChange={setC} used={usedCities} ideas={IDEA_CITIES} placeholder="e.g. mumbai" />
+      </div>
+
+      <div className="mt-7 flex flex-wrap items-center gap-3">
+        <button type="submit" className="btn-primary" disabled={!cityN || !industryN}>
+          Show companies <ArrowRight size={16} aria-hidden />
+        </button>
         <button
           type="button"
           className="btn-quiet"
-          disabled={search.running || !c.trim() || !i.trim()}
-          onClick={() => search.start("/api/searches", { city: c, industry: i })}
+          disabled={search.running || !cityN || !industryN}
+          onClick={() => search.start("/api/searches", { city: cityN, industry: industryN })}
         >
+          <Globe size={16} aria-hidden />
           {search.running ? "Searching the web…" : "Search the web for more"}
         </button>
-        <span className="text-xs text-pencil">OpenStreetMap plus about 5 LLM calls; a few minutes.</span>
+        <span className="text-xs text-pencil">
+          {searchedBefore || !cityN || !industryN
+            ? "The web search uses OpenStreetMap plus about 5 LLM calls; a few minutes."
+            : "Not searched yet: “Show companies” will be empty. Search the web first (about 5 LLM calls, a few minutes)."}
+        </span>
       </div>
       <JobStatus job={search.job} startError={search.startError} />
     </form>
+  );
+}
+
+/**
+ * A native <select> styled like a modern dropdown. Native = keyboard, screen readers and the phone's own
+ * picker all work for free. The last option, "Other", swaps it for a text box so you can type a new word.
+ */
+function Picker({
+  label,
+  value,
+  onChange,
+  used,
+  ideas,
+  placeholder,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  used: string[];
+  ideas: string[];
+  placeholder: string;
+}) {
+  const v = value.trim().toLowerCase(); // the raw text is kept, so you can type spaces ("new delhi")
+  const fresh = ideas.filter((x) => !used.includes(x));
+  const listed = v === "" || used.includes(v) || fresh.includes(v);
+  const [typing, setTyping] = useState(!listed);
+  const box =
+    "w-full rounded-lg border border-rule bg-sheet px-4 py-3 text-base text-ink outline-none transition-colors hover:border-pencil focus:border-verdigris focus:ring-2 focus:ring-verdigris/20";
+  const id = `pick-${label.toLowerCase()}`;
+
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-sm font-semibold">
+        {label}
+      </label>
+      {typing ? (
+        <div className="relative">
+          <input
+            id={id}
+            autoFocus
+            value={value}
+            placeholder={placeholder}
+            onChange={(e) => onChange(e.target.value)}
+            className={`${box} pr-11`}
+          />
+          <button
+            type="button"
+            aria-label={`Back to the ${label.toLowerCase()} list`}
+            title="Back to the list"
+            onClick={() => {
+              setTyping(false);
+              onChange(used[0] ?? fresh[0] ?? "");
+            }}
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-pencil hover:bg-paper hover:text-ink"
+          >
+            <X size={16} aria-hidden />
+          </button>
+        </div>
+      ) : (
+        <div className="relative">
+          <select
+            id={id}
+            value={v}
+            onChange={(e) => {
+              if (e.target.value === OTHER) {
+                setTyping(true);
+                onChange("");
+              } else onChange(e.target.value);
+            }}
+            className={`${box} cursor-pointer appearance-none pr-11`}
+          >
+            {used.length > 0 && (
+              <optgroup label="Already searched">
+                {used.map((x) => (
+                  <option key={x} value={x}>
+                    {nice(x)}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {fresh.length > 0 && (
+              <optgroup label="Not searched yet">
+                {fresh.map((x) => (
+                  <option key={x} value={x}>
+                    {nice(x)}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            <option value={OTHER}>Other (type your own)…</option>
+          </select>
+          <ChevronDown size={18} aria-hidden className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-pencil" />
+        </div>
+      )}
+    </div>
   );
 }

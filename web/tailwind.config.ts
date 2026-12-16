@@ -7,13 +7,15 @@ export default {
     extend: {
       colors: {
         paper: "#EEF1F4", // the desk: a cool airmail grey
-        sheet: "#FFFFFF", // the letter itself
+        sheet: "#FFFFFF", // the letter itself, and every card
         rule: "#D3DAE3", // hairlines between rows
         ink: "#18233D", // fountain-pen navy: all main text
         pencil: "#697386", // secondary text
-        verdigris: { DEFAULT: "#0E6B66", soft: "#E1EFED" }, // actions, passed checks
+        verdigris: { DEFAULT: "#0E6B66", soft: "#E1EFED" }, // actions, passed checks, "draft ready"
         stamp: { DEFAULT: "#5B3E96", soft: "#EEE9F6" }, // approved, and only approved
         amber: { DEFAULT: "#9A5B0B", soft: "#F6ECDA" }, // failed checks, warnings
+        sky: { DEFAULT: "#2C5A8C", soft: "#E4EDF7" }, // clients, links to other companies, "researched"
+        clay: { DEFAULT: "#8A4B2F", soft: "#F5E8E1" }, // a fourth badge tint, so neighbouring badges differ
       },
       fontFamily: {
         sans: ["var(--font-grotesk)", "system-ui", "sans-serif"],
@@ -32,6 +34,7 @@ export default {
       },
       boxShadow: {
         sheet: "0 1px 0 #D3DAE3, 0 10px 30px -18px rgba(24,35,61,0.35)",
+        card: "0 1px 0 #D3DAE3",
       },
     },
   },

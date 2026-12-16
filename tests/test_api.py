@@ -71,6 +71,13 @@ def test_companies_are_ranked_best_fit_first_with_their_stage(client):
     assert data["counts"] == {"found": 3, "researched": 1, "drafted": 1, "approved": 0}
 
 
+def test_saved_searches_list_each_city_and_industry_with_progress(client):
+    data = client.get("/api/searches").json()
+    assert len(data) == 1
+    assert {k: data[0][k] for k in ("city", "industry", "found", "researched", "drafted", "approved")} == {
+        "city": "bengaluru", "industry": "software", "found": 3, "researched": 1, "drafted": 1, "approved": 0}
+
+
 def test_unknown_company_is_a_404(client):
     assert client.get("/api/companies/nope.com").status_code == 404
 

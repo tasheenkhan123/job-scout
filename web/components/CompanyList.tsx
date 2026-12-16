@@ -1,60 +1,98 @@
 "use client";
 
 import Link from "next/link";
+import { ChevronRight, Search } from "lucide-react";
 import { useState } from "react";
-import type { CompanyRow } from "@/lib/api";
-import { STAGE_DOT, STAGE_LABEL } from "./Track";
+import type { CompanyRow, Stage } from "@/lib/api";
+import { Avatar, FitBar, StagePill } from "./ui";
 
-const FIT_MAX = 0.6; // scores sit between ~0.1 and ~0.55; 0.45+ is a strong match
+const TABS: { id: string; label: string; stages: Stage[] | null }[] = [
+  { id: "all", label: "All", stages: null },
+  { id: "todo", label: "Not researched", stages: ["found", "unusable"] },
+  { id: "researched", label: "Researched", stages: ["researched"] },
+  { id: "drafted", label: "Draft ready", stages: ["drafted"] },
+  { id: "approved", label: "Approved", stages: ["approved"] },
+];
 
-/** The ranked list. A client component only because of the filter box: typing filters instantly, no request. */
-export function CompanyList({ companies, selected, query }: { companies: CompanyRow[]; selected?: string; query: string }) {
+/** The ranked list. A client component because the tabs and the filter box react instantly, with no request. */
+export function CompanyList({ companies }: { companies: CompanyRow[] }) {
+  const [tab, setTab] = useState("all");
   const [filter, setFilter] = useState("");
   const f = filter.trim().toLowerCase();
-  const shown = f ? companies.filter((c) => `${c.name} ${c.domain} ${c.description}`.toLowerCase().includes(f)) : companies;
+  const stages = TABS.find((t) => t.id === tab)?.stages;
+  const shown = companies.filter(
+    (c) => (!stages || stages.includes(c.stage)) && (!f || `${c.name} ${c.domain} ${c.description}`.toLowerCase().includes(f)),
+  );
 
   return (
     <section aria-label="Companies">
-      <input
-        type="search"
-        value={filter}
-        onChange={(e) => setFilter(e.target.value)}
-        placeholder="Filter by name, domain or description"
-        className="w-full rounded-md border border-rule bg-sheet px-3 py-2 text-sm placeholder:text-pencil focus:border-verdigris focus:outline-none"
-      />
-      <p className="mt-2 text-xs text-pencil">
-        {shown.length === companies.length ? `${companies.length} companies` : `${shown.length} of ${companies.length}`}, best fit first.
-        Large companies are hidden.
-      </p>
-      <ul className="mt-3 divide-y divide-rule border-y border-rule">
-        {shown.map((c) => {
-          const isOpen = c.domain === selected;
-          return (
-            <li key={c.domain}>
-              <Link
-                href={`/?${query}&open=${encodeURIComponent(c.domain)}`}
-                scroll={false}
-                aria-current={isOpen ? "true" : undefined}
-                className={`grid grid-cols-[1fr_auto] gap-x-4 py-3 pl-3 pr-2 transition-colors hover:bg-sheet/70 ${
-                  isOpen ? "border-l-4 border-ink bg-sheet pl-2" : "border-l-4 border-transparent"
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div role="tablist" aria-label="Show" className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
+          {TABS.map((t) => {
+            const count = t.stages ? companies.filter((c) => t.stages!.includes(c.stage)).length : companies.length;
+            const active = t.id === tab;
+            return (
+              <button
+                key={t.id}
+                role="tab"
+                aria-selected={active}
+                onClick={() => setTab(t.id)}
+                className={`flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors ${
+                  active ? "bg-ink text-white" : "bg-sheet text-pencil hover:text-ink"
                 }`}
               >
-                <span className="truncate font-semibold">{c.name}</span>
-                <span className="text-right text-sm font-semibold tabular-nums">{c.fit === null ? "" : c.fit.toFixed(2)}</span>
-                <span className="flex items-center gap-2 truncate text-xs text-pencil">
-                  <span className={`h-2 w-2 shrink-0 rounded-full ${STAGE_DOT[c.stage]}`} />
-                  {STAGE_LABEL[c.stage]}
-                  <span className="truncate">{c.domain}</span>
+                {t.label}
+                <span className={`rounded-full px-1.5 text-xs tabular-nums ${active ? "bg-white/20" : "bg-paper"}`}>{count}</span>
+              </button>
+            );
+          })}
+        </div>
+        <label className="relative lg:w-72">
+          <Search size={16} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-pencil" />
+          <input
+            type="search"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder="Filter by name or what they do"
+            aria-label="Filter companies"
+            className="w-full rounded-lg border border-rule bg-sheet py-2 pl-9 pr-3 text-sm placeholder:text-pencil focus:border-verdigris focus:outline-none"
+          />
+        </label>
+      </div>
+
+      <ul className="mt-4 overflow-hidden rounded-xl border border-rule bg-sheet">
+        {shown.map((c) => (
+          <li key={c.domain} className="border-b border-rule last:border-b-0">
+            <Link
+              href={`/companies/${encodeURIComponent(c.domain)}`}
+              className="group flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-paper/60 sm:px-5"
+            >
+              <Avatar name={c.name} />
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="truncate font-bold">{c.name}</span>
+                  <StagePill stage={c.stage} />
                 </span>
-                <span className="mt-1.5 h-1 w-16 self-start rounded-full bg-rule" title={c.matched ? `Closest to: ${c.matched}` : "No description to score"}>
-                  {c.fit !== null && <span className="block h-1 rounded-full bg-ink" style={{ width: `${Math.min(c.fit / FIT_MAX, 1) * 100}%` }} />}
+                <span className="mt-0.5 block truncate text-sm text-pencil">
+                  {c.description || c.domain}
+                  <span className="hidden sm:inline"> ({c.size})</span>
                 </span>
-              </Link>
-            </li>
-          );
-        })}
-        {shown.length === 0 && <li className="py-6 text-sm text-pencil">Nothing matches “{filter}”. Clear the filter to see all.</li>}
+              </span>
+              <FitBar fit={c.fit} matched={c.matched} />
+              <ChevronRight size={18} aria-hidden className="hidden shrink-0 text-rule transition-colors group-hover:text-ink sm:block" />
+            </Link>
+          </li>
+        ))}
+        {shown.length === 0 && (
+          <li className="px-5 py-10 text-center text-sm text-pencil">
+            No companies here{f ? ` matching “${filter}”` : ""}. Try another tab{f ? " or clear the filter" : ""}.
+          </li>
+        )}
       </ul>
+      <p className="mt-3 text-xs text-pencil">
+        Best fit first. Fit compares what a company does with your CV strengths (local embeddings, free); about 0.45 and up is a
+        strong match. Large companies are hidden.
+      </p>
     </section>
   );
 }

@@ -22,7 +22,17 @@ export type CompanyList = {
   counts: { found: number; researched: number; drafted: number; approved: number };
 };
 
-export type Fact = { value: string; source_url: string; quote?: string; kind?: string };
+export type SavedSearch = {
+  city: string;
+  industry: string;
+  last_seen: string;
+  found: number;
+  researched: number;
+  drafted: number;
+  approved: number;
+};
+
+export type Fact ={ value: string; source_url: string; quote?: string; kind?: string };
 
 export type Profile = {
   what_they_do?: Fact | null;

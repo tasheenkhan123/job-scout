@@ -17,11 +17,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${grotesk.variable} ${letter.variable}`}>
       <body className="min-h-screen">
-        <header className="mx-auto flex max-w-6xl items-baseline justify-between px-5 pt-6 sm:px-8">
-          <Link href="/" className="text-lg font-extrabold tracking-tight">
-            Job Scout
+        {/* The name, centred. The "nothing is ever sent" promise lives on the Email screen, where it matters. */}
+        <header className="mx-auto max-w-6xl px-5 pt-7 text-center sm:px-8">
+          <Link href="/" className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+            Job <span className="text-verdigris">Scout</span>
           </Link>
-          <p className="hidden text-xs text-pencil sm:block">Nothing is ever sent. You copy what you approve.</p>
         </header>
         <main className="mx-auto max-w-6xl px-5 pb-16 sm:px-8">{children}</main>
       </body>

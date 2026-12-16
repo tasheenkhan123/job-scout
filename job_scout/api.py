@@ -128,16 +128,18 @@ def _stage(profile_row, draft_status) -> str:
 def list_companies(city: str = "bengaluru", industry: str = "software", conn=Depends(get_conn)):
     city, industry = city.strip().lower(), industry.strip().lower()
     rows = db.list_companies(conn, city, industry, exclude_sizes=settings.load()["filter"]["drop_sizes"])
-    profiles = {r["domain"]: r for r in conn.execute("SELECT domain, site_ok, facts_kept FROM profiles")}
+    profiles = {r["domain"]: r for r in conn.execute("SELECT domain, site_ok, facts_kept, profile_json FROM profiles")}
     drafts = {r["domain"]: r["status"] for r in conn.execute("SELECT domain, status FROM drafts")}
     fits = fit_scores(conn) if rows else {}
 
     companies = []
     for r in rows:
         prof, fit = profiles.get(r["domain"]), fits.get(r["domain"])
+        # The researched "what they do" (checked against their site) beats the search's one-liner, like rank.py.
+        what = rankmod._what_they_do(prof) if prof and prof["site_ok"] else None
         companies.append({
             "domain": r["domain"], "name": r["name"], "website": r["website"], "size": r["size"] or "unknown",
-            "description": r["description"] or "", "fit": fit[0] if fit else None, "matched": fit[1] if fit else "",
+            "description": what or r["description"] or "", "fit": fit[0] if fit else None, "matched": fit[1] if fit else "",
             "stage": _stage(prof, drafts.get(r["domain"])), "facts": prof["facts_kept"] if prof else 0,
         })
     companies.sort(key=lambda c: (c["fit"] is None, -(c["fit"] or 0)))  # best fit first, unscored last
@@ -149,6 +151,25 @@ def list_companies(city: str = "bengaluru", industry: str = "software", conn=Dep
                    "drafted": sum(s in ("drafted", "approved") for s in stages),
                    "approved": stages.count("approved")},
     }
+
+
+@app.get("/api/searches")
+def saved_searches(conn=Depends(get_conn)):
+    """Every city + industry saved so far, with how far each got. Cheap (no ranking), for the Search screen."""
+    drop = settings.load()["filter"]["drop_sizes"]
+    profiles = {r["domain"]: r for r in conn.execute("SELECT domain, site_ok FROM profiles")}
+    drafts = {r["domain"]: r["status"] for r in conn.execute("SELECT domain, status FROM drafts")}
+    out = []
+    for pair in conn.execute("SELECT city, industry, MAX(last_seen) AS last_seen FROM companies "
+                             "GROUP BY city, industry ORDER BY last_seen DESC"):
+        stages = [_stage(profiles.get(r["domain"]), drafts.get(r["domain"]))
+                  for r in db.list_companies(conn, pair["city"], pair["industry"], exclude_sizes=drop)]
+        out.append({"city": pair["city"], "industry": pair["industry"], "last_seen": pair["last_seen"],
+                    "found": len(stages),
+                    "researched": sum(s in ("researched", "drafted", "approved") for s in stages),
+                    "drafted": sum(s in ("drafted", "approved") for s in stages),
+                    "approved": stages.count("approved")})
+    return out
 
 
 @app.get("/api/companies/{domain}")

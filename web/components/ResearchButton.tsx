@@ -1,5 +1,6 @@
 "use client";
 
+import { FileSearch } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { JobStatus } from "./JobStatus";
 import { useJob } from "./useJob";
@@ -16,6 +17,7 @@ export function ResearchButton({ domain, again, primary }: { domain: string; aga
         disabled={research.running}
         onClick={() => research.start(`/api/companies/${encodeURIComponent(domain)}/research`)}
       >
+        <FileSearch size={16} aria-hidden />
         {research.running ? "Researching…" : again ? "Research again" : "Research this company"}
       </button>
       <p className="mt-2 text-xs text-pencil">

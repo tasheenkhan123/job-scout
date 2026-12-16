@@ -1,10 +1,25 @@
 "use client";
 
-import Link from "next/link";
+import {
+  BadgeCheck,
+  BookOpen,
+  Check as CheckIcon,
+  Copy,
+  ExternalLink,
+  Globe,
+  ListChecks,
+  PenLine,
+  RefreshCw,
+  Save,
+  ShieldCheck,
+  Undo2,
+  X,
+} from "lucide-react";
 import { useState } from "react";
 import { type Check, type Fact, type Review, send } from "@/lib/api";
 import { JobStatus } from "./JobStatus";
 import { Postmark } from "./Postmark";
+import { Avatar, Pill, Trail, companiesHref } from "./ui";
 import { useJob } from "./useJob";
 
 const STALE = "(stale: text edited, re-check with the judge) ";
@@ -73,16 +88,23 @@ export function DraftDesk({ initial }: { initial: Review }) {
     setTimeout(() => setCopied(false), 2000);
   }
 
-  const back = `/?${new URLSearchParams({ city: review.company.city, industry: review.company.industry, open: domain })}`;
+  const { city, industry } = review.company;
 
   return (
     <div className="pt-8">
-      <Link href={back} className="link text-sm">
-        Back to companies
-      </Link>
-      <div className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+      <Trail
+        steps={[
+          { label: "Search", href: `/?${new URLSearchParams({ city, industry })}` },
+          { label: "Companies", href: companiesHref(city, industry) },
+          { label: review.company.name, href: `/companies/${encodeURIComponent(domain)}` },
+          { label: "Email" },
+        ]}
+      />
+      <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Avatar name={review.company.name} />
         <h1 className="text-3xl font-bold tracking-tight">{review.company.name}</h1>
-        <a href={review.company.website} target="_blank" rel="noreferrer" className="link text-sm">
+        <a href={review.company.website} target="_blank" rel="noreferrer" className="link inline-flex items-center gap-1 text-sm">
+          <Globe size={14} aria-hidden />
           {domain}
         </a>
         <StatusChip review={review} />
@@ -99,6 +121,7 @@ export function DraftDesk({ initial }: { initial: Review }) {
                 and rewrite once if any fail.
               </p>
               <button className="btn-primary mt-5" disabled={writeJob.running} onClick={rewrite}>
+                <PenLine size={16} aria-hidden />
                 {writeJob.running ? "Writing…" : "Write the draft"}
               </button>
               <JobStatus job={writeJob.job} startError={writeJob.startError} />
@@ -165,28 +188,38 @@ export function DraftDesk({ initial }: { initial: Review }) {
               {mode === "preview" ? (
                 <div className="mt-5 flex flex-wrap items-center gap-3">
                   <button className="btn-primary" onClick={copy}>
+                    {copied ? <CheckIcon size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
                     {copied ? "Copied" : "Copy the email"}
                   </button>
                   <span className="text-xs text-pencil">Subject, body and signature, ready to paste into your own email.</span>
+                  <p className="flex w-full items-center gap-2 rounded-lg bg-sky-soft px-3 py-2 text-sm font-medium text-sky">
+                    <ShieldCheck size={16} aria-hidden className="shrink-0" />
+                    Job Scout never sends anything. You paste it into Gmail and press send yourself.
+                  </p>
                 </div>
               ) : (
                 <div className="mt-5 flex flex-wrap items-start gap-3">
                   <button className="btn-quiet" disabled={!edited || busy} onClick={() => act("PUT", base, { subject, body })}>
+                    <Save size={16} aria-hidden />
                     Save edit
                   </button>
                   <button className="btn-quiet" disabled={edited || jobRunning} onClick={() => recheckJob.start(`${base}/recheck`)} title={edited ? "Save first: the judge checks the saved text" : "1 LLM call"}>
+                    <ListChecks size={16} aria-hidden />
                     {recheckJob.running ? "Checking…" : "Re-check"}
                   </button>
                   <button className="btn-quiet" disabled={jobRunning} onClick={rewrite} title="A new draft: 2 to 4 LLM calls">
+                    <RefreshCw size={16} aria-hidden />
                     {writeJob.running ? "Rewriting…" : "Rewrite"}
                   </button>
                   <span className="flex-1" />
                   {approved ? (
                     <button className="btn-quiet" disabled={busy} onClick={() => act("PUT", `${base}/status`, { status: "draft" }, () => setJustApproved(false))}>
+                      <Undo2 size={16} aria-hidden />
                       Unapprove
                     </button>
                   ) : (
                     <button className="btn-stamp" disabled={edited || busy || jobRunning} title={edited ? "Save your edits first" : undefined} onClick={() => act("PUT", `${base}/status`, { status: "approved" }, () => setJustApproved(true))}>
+                      <BadgeCheck size={16} aria-hidden />
                       Approve
                     </button>
                   )}
@@ -231,9 +264,9 @@ export function DraftDesk({ initial }: { initial: Review }) {
 
 function StatusChip({ review }: { review: Review }) {
   const d = review.draft;
-  if (!d) return <span className="rounded-full bg-rule px-3 py-0.5 text-xs font-semibold">No draft yet</span>;
-  if (d.status === "approved") return <span className="rounded-full bg-stamp-soft px-3 py-0.5 text-xs font-semibold text-stamp">Approved</span>;
-  return <span className="rounded-full bg-verdigris-soft px-3 py-0.5 text-xs font-semibold text-verdigris">Draft, needs your review</span>;
+  if (!d) return <Pill>No draft yet</Pill>;
+  if (d.status === "approved") return <Pill tone="stamp" icon={BadgeCheck}>Approved</Pill>;
+  return <Pill tone="verdigris" icon={PenLine}>Draft, needs your review</Pill>;
 }
 
 function Checks({ checks, edited }: { checks: Check[]; edited: boolean }) {
@@ -241,7 +274,8 @@ function Checks({ checks, edited }: { checks: Check[]; edited: boolean }) {
   const passed = checks.filter((c) => c.passed).length;
   return (
     <section aria-label="Checks">
-      <h2 className="text-lg font-bold">
+      <h2 className="flex flex-wrap items-center gap-2 text-lg font-bold">
+        <ListChecks size={18} aria-hidden className="text-verdigris" />
         Checks <span className={passed === checks.length ? "text-verdigris" : "text-amber"}>{passed} of {checks.length} passed</span>
       </h2>
       {edited && <p className="mt-1 text-xs text-amber">These are for the saved text. Save to re-run the code checks.</p>}
@@ -263,7 +297,12 @@ function Checks({ checks, edited }: { checks: Check[]; edited: boolean }) {
                 const stale = c.reason.startsWith(STALE);
                 return (
                   <li key={c.name} className="flex gap-2 text-sm">
-                    <span aria-label={c.passed ? "passed" : "failed"} className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${c.passed ? "bg-verdigris" : "bg-amber"}`} />
+                    <span
+                      aria-label={c.passed ? "passed" : "failed"}
+                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${c.passed ? "bg-verdigris-soft text-verdigris" : "bg-amber-soft text-amber"}`}
+                    >
+                      {c.passed ? <CheckIcon size={12} strokeWidth={3} aria-hidden /> : <X size={12} strokeWidth={3} aria-hidden />}
+                    </span>
                     <span>
                       <span className="font-semibold">{c.name.replaceAll("_", " ")}</span>
                       {stale && <span className="ml-2 rounded bg-amber-soft px-1.5 text-xs text-amber">stale</span>}
@@ -289,7 +328,10 @@ function Facts({ review }: { review: Review }) {
   ];
   return (
     <section aria-label="Company facts">
-      <h2 className="text-lg font-bold">What the email may use</h2>
+      <h2 className="flex items-center gap-2 text-lg font-bold">
+        <BookOpen size={18} aria-hidden className="text-verdigris" />
+        What the email may use
+      </h2>
       <p className="mt-1 text-xs text-pencil">Every fact was quoted from their site and the quote checked by code. Each links to its page.</p>
       {review.emails.own.length > 0 && (
         <p className="mt-3 text-sm">
@@ -330,8 +372,8 @@ function Facts({ review }: { review: Review }) {
 
 function SourceLink({ url }: { url: string }) {
   return (
-    <a href={url} target="_blank" rel="noreferrer" className="link text-xs" title={url}>
-      source
+    <a href={url} target="_blank" rel="noreferrer" className="link inline-flex items-center gap-0.5 text-xs" title={url}>
+      source <ExternalLink size={11} aria-hidden />
     </a>
   );
 }

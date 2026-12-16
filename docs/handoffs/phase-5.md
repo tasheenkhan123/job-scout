@@ -52,6 +52,23 @@ Node runs on Windows (WSL has no Node). First page load ~10 s (MiniLM loads for 
 ## Notes for the next session
 - Open items: review + approve the top-10 drafts (now in the web app); live mock interview (Phases 4 + 5).
 
+## After Phase 5 (same day, her request): four-screen redesign
+- She found one combined screen confusing and the UI "blank". Approved a sketch: one step per screen.
+- `/` Search (sentence, "Try" chips, saved searches with progress tiles), `/companies` (tabs + filter, initials
+  badges, stage pills, fit bars), `/companies/[domain]` (track, fact cards, next-step card, who to write to),
+  `/drafts/[domain]` (trail, badge, icons). Shared pieces in `web/components/ui.tsx` (Avatar, Pill, StagePill,
+  FitBar, Trail). Icons: `lucide-react` 1.34.0 (from the npm cache). New tints: sky, clay.
+- API: `GET /api/searches` (saved city+industry pairs with counts, no ranking); the companies list now shows the
+  researched "what they do" when there is one. 51 tests pass.
+- Checked at 1280 px and 375 px (phone: next step moved above the facts, totals in 2 columns).
+- Follow-up (her screenshot): "Try" chips replaced by two labelled dropdowns, Industry and City (native `<select>`,
+  groups "Already searched" / "Not searched yet", plus "Other (type your own)…"). The headline sentence is now
+  read-only. No step trail on `/` (it only said "Search"). Header: "Job Scout" centred and bigger. The "Nothing is
+  ever sent" line left the header and is a blue note under "Copy the email" on the Email screen.
+- The Impeccable skill (pbakaus/impeccable) is installed globally at her request; NOT used yet. Note: its audit and
+  critique reports may upload to impeccable.style unless opted out, it downloads an engine binary, and `hooks on`
+  edits Claude settings. Tell her before the first run.
+
 ## Concepts learned this phase
 - REST verbs + status codes (202/404/409/422); FastAPI + Depends; long-running jobs + polling; proxy vs CORS;
   server vs client components; URL as state; `router.refresh()`; design tokens. (full notes in LEARNING_NOTES.md)

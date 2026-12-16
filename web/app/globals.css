@@ -30,6 +30,9 @@
   .btn-stamp {
     @apply btn bg-stamp text-white hover:bg-[#4A3080];
   }
+  .no-scrollbar {
+    scrollbar-width: none; /* the tab row still scrolls sideways on a phone, just without a grey bar */
+  }
   .link {
     @apply text-verdigris underline decoration-verdigris/30 underline-offset-2 hover:decoration-verdigris;
   }

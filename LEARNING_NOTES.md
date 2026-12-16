@@ -60,6 +60,7 @@ Researching 50 companies + drafting 10 costs about $0.12-0.19 on a paid tier, or
 | Browser → API (5) | Next.js **rewrite** proxies `/api/*` to FastAPI (same origin) | No CORS config, API never exposed to the browser directly | CORS headers on FastAPI (two origins, an allow-list to maintain) |
 | Rendering (5) | Server components fetch data (list, dossier, review); client components only for state/events (search sentence, filter, editor, job polling) | Less JavaScript shipped, no loading flash; data stays in the URL | Everything client-side with `useEffect` + fetch (loading flashes, more JS) |
 | SQLite in the API (5) | One connection per request (FastAPI dependency with `yield`), `check_same_thread=False` | FastAPI may open and use the connection in different worker threads; still never shared between requests | One global connection (unsafe across threads); an ORM (SQLAlchemy) |
+| Screen flow (5) | One step per screen (Search → Companies → Company → Email) with a trail on top, each its own URL | Calmer and easier to follow; each page fetches only what it shows | One master-detail page (faster to compare companies, but busy) |
 | Design (5) | "Letter-writing desk": cool airmail grey, navy ink, verdigris for actions, violet only for the approval postmark; Schibsted Grotesk for the tool, Literata (a book serif) for the letter; the search bar is a sentence | Specific to the subject, not a generic dashboard; one bold element (the postmark), the rest quiet | KPI number cards + indigo accent (the generic dashboard look) |
 
 ## Concepts and terms
@@ -181,6 +182,8 @@ Researching 50 companies + drafting 10 costs about $0.12-0.19 on a paid tier, or
 - **Design tokens:** colours, fonts and the type scale named once in `tailwind.config.ts`, used everywhere by name.
 - **`field-sizing: content`:** CSS that makes an input or textarea grow with its text (the search sentence, the letter body).
 - **Accessible name:** what a screen reader announces for a control; a `<label>` wrapping an input can produce a wrong one, `aria-label` sets it directly.
+- **Native `<select>` vs custom dropdown:** the Search screen uses real `<select>`s styled with CSS (`appearance-none` + a chevron icon). Native means keyboard, screen readers and the phone's own picker work for free. A custom dropdown (or a library like Radix/Headless UI) allows type-to-filter, but you must build the keyboard and ARIA handling yourself. "Other (type your own)…" swaps the select for a text box, so new cities still work. `<optgroup>` splits options into "Already searched" (instant, free) and "Not searched yet".
+- **One source of truth for input:** the headline sentence used to be editable *and* the chips changed it: two ways to do one thing. Now the dropdowns are the only input and the sentence just reads them out.
 
 ## Bugs and challenges solved
 - **Phase 0: `ImportError: DLL load failed ... An Application Control policy has blocked this file`.**

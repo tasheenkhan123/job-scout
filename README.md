@@ -91,9 +91,12 @@ python -m job_scout.api            # http://127.0.0.1:8000, try the endpoints at
 # 2. The frontend, on Windows (Node 24; first time: npm install --prefer-offline)
 cd web; npm run dev                 # http://localhost:3000
 ```
-Open http://localhost:3000. Companies page: the search sentence, companies ranked by fit, the selected company's
-facts and progress (Found → Researched → Drafted → Approved). Review page: edit the email, preview and copy it,
-checks split into code vs LLM, every fact with its source link. Each long step shows its time and token cost.
+Open http://localhost:3000. Four screens, one step each, with a trail on top (Search › Companies › Searce › Email):
+1. `/` Search: the search sentence and your saved searches with their progress.
+2. `/companies?city=&industry=` Companies: ranked by fit, with tabs (Not researched, Researched, Draft ready, Approved).
+3. `/companies/<domain>` Company: progress track, facts as cards with source links, and the next step.
+4. `/drafts/<domain>` Email: edit, preview and copy, checks split into code vs LLM, approve.
+Each long step shows its time and token cost.
 The first page load takes ~10 s (the embedding model loads for fit ranking).
 
 **The Streamlit app (fallback, same pipeline):**
