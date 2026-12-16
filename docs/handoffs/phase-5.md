@@ -96,8 +96,10 @@ Node runs on Windows (WSL has no Node). First page load ~10 s (MiniLM loads for 
   The 2 LLM calls stay one after the other (8k tokens/min free tier). `scripts/time_verify.py` re-times site checks.
   **Root cause found:** WSL networking on her laptop is flaky (no IPv6 route; IPv4 connects/DNS sometimes hang), while
   Windows reaches the same sites in 1–5 s. That search marked 32 of 69 live companies as dead (chargebee.com,
-  moengage.com…). Fix needs her OK (system setting): `networkingMode=mirrored` in `%USERPROFILE%\.wslconfig` + `wsl
-  --shutdown`. Until then searches lose companies. 60 tests pass. Checked at 1280 and 375 px with a live search.
+  moengage.com…). **Fixed (her go-ahead):** `%USERPROFILE%\.wslconfig` has
+  `networkingMode=mirrored` (WSL uses Windows' network; undo = delete the line + `wsl --shutdown`). Re-timed 133
+  saved sites: median 15.7 s -> 0.7 s, dead 26/114 -> 4/133, total 182 s -> 47 s. Re-running the software search
+  should bring back the lost companies. 60 tests pass. Checked at 1280 and 375 px with a live search.
 - Known rough edges: unresearched matches are guesses (said on the page); "Site not usable" companies still get a
   skill score (from the search's one-liner), unlike CV fit; the companies heading shows the city in lowercase.
 - The Impeccable skill (pbakaus/impeccable) is installed globally at her request; NOT used yet. Note: its audit and

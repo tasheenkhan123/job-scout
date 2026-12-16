@@ -55,7 +55,7 @@ drop_sizes = ["large"]  # "unknown" is KEPT on purpose: small firms are often th
 
 [verify]
 timeout_seconds = 10
-parallel_checks = 32  # was 16: 114 sites took 182 s at 16, 86 s at 32 (each check mostly waits)
+parallel_checks = 32  # was 16. 133 sites on a healthy network: 47 s at 16, 43 s at 32 (the dead sites set the pace)
 
 # ---------------------------------------------------------------------------
 # Phase 2a: company research (read by job_scout/research/).
