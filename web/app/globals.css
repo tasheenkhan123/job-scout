@@ -13,6 +13,29 @@
       linear-gradient(90deg, theme("colors.grid") 1px, transparent 1px);
     background-size: 22px 22px;
     background-position: center top;
+    /* The pointer is a paper plane (you send the note yourself): white top wing, verdigris bottom wing, ink
+       outline so it shows on white and on the green card. An SVG written straight into the CSS (a data URL),
+       32 x 32 so every browser accepts it. "3 3" = the hotspot, the plane's tip, where the click lands.
+       "auto" = the normal arrow if a browser can't use the image. `cursor` is inherited, so this one line
+       covers the whole page. */
+    cursor: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><path d='M3 3L29 12.5L15 15Z' fill='white' stroke='%2318233D' stroke-width='1.5' stroke-linejoin='round'/><path d='M3 3L15 15L12.5 29Z' fill='%230E6B66' stroke='%2318233D' stroke-width='1.5' stroke-linejoin='round'/></svg>")
+        3 3,
+      auto;
+  }
+  /* Keep the cursors that carry meaning: the hand says "you can click this", the I-beam says "you can type
+     here". Without these, they'd inherit the plane too. */
+  a,
+  button:not(:disabled),
+  select,
+  summary,
+  label[for],
+  input[type="checkbox"],
+  input[type="radio"] {
+    cursor: pointer;
+  }
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea {
+    cursor: text;
   }
   body {
     @apply font-sans text-base;
