@@ -1,6 +1,7 @@
 "use client";
 
 import { type Job } from "@/lib/api";
+import { SearchProgress, clock } from "./SearchProgress";
 
 // Plain words only. The step-by-step log and token counts still exist (GET /api/jobs, and the API's
 // console) for debugging, but the person using the app only needs "what's happening" and "how long".
@@ -8,7 +9,7 @@ const VERB: Record<Job["kind"], string> = {
   research: "Reading their website… usually under a minute",
   draft: "Writing your email… 1 to 3 minutes",
   recheck: "Checking the email again…",
-  search: "Searching the web for companies… 1 to 7 minutes, you can keep using the app",
+  search: "Searching the web for companies…", // not shown: a search gets the step list (SearchProgress)
 };
 const DONE: Record<Job["kind"], string> = {
   research: "Research done",
@@ -22,6 +23,8 @@ export function JobStatus({ job, startError }: { job: Job | null; startError?: s
   if (startError) return <p className="mt-3 rounded-md bg-amber-soft px-3 py-2 text-sm text-amber">{startError}</p>;
   if (!job) return null;
   const running = job.state === "queued" || job.state === "running";
+  // A search takes minutes, so it gets a live checklist + clock instead of one line (see SearchProgress).
+  if (job.kind === "search" && running) return <SearchProgress job={job} />;
   return (
     <p
       aria-live="polite"
@@ -42,5 +45,6 @@ function searchResult(job: Job) {
   const r = (job.result ?? {}) as { new?: number; updated?: number };
   const n = r.new ?? 0;
   const known = r.updated ?? 0;
-  return `Search finished: ${n} new ${n === 1 ? "company" : "companies"}${known ? ` (${known} already in your list)` : ""}`;
+  const took = job.cost ? ` in ${clock(job.cost.seconds)}` : "";
+  return `Search finished${took}: ${n} new ${n === 1 ? "company" : "companies"}${known ? ` (${known} already in your list)` : ""}`;
 }

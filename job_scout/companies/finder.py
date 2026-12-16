@@ -4,7 +4,15 @@
 
 Cheap steps run before expensive ones: dedupe and blocklist first, so we don't make
 network checks or LLM calls for companies we'd throw away anyway.
+
+The sources run AT THE SAME TIME (one thread each): OpenStreetMap mostly waits on busy map servers and the
+LLM mostly waits on Groq, so while one waits the other works. Total = the slower source, not the sum.
+
+The log lines below are read by the web page (web/components/SearchProgress.tsx) to tick off its steps;
+tests/test_search_log.py pins them, so change both together.
 """
+
+from concurrent.futures import ThreadPoolExecutor
 
 from job_scout.companies import settings, verify
 from job_scout.companies.models import Company
@@ -34,20 +42,27 @@ def dedupe(companies: list[Company]) -> list[Company]:
     return list(by_domain.values())
 
 
+def _ask(source, city: str, industry: str, log) -> list[Company]:
+    """One source, start to finish. Runs in its own thread."""
+    log(f"Asking {source.name}...")
+    try:
+        results = source.find_companies(city, industry)
+    except SourceError as e:
+        log(f"  [{source.name}] skipped: {e}")  # one broken source doesn't stop the others
+        return []
+    log(f"  [{source.name}] {len(results)} companies with a website")
+    return results
+
+
 def find_companies(city: str, industry: str, log=print) -> list[Company]:
     cfg = settings.load()
     blocklist = cfg["filter"]["blocklist"]
 
-    found: list[Company] = []
-    for source in enabled_sources(cfg["enabled"]):
-        log(f"Asking {source.name}...")
-        try:
-            results = source.find_companies(city, industry)
-        except SourceError as e:
-            log(f"  [{source.name}] skipped: {e}")  # one broken source doesn't stop the others
-            continue
-        log(f"  [{source.name}] {len(results)} companies with a website")
-        found += results
+    sources = enabled_sources(cfg["enabled"])
+    with ThreadPoolExecutor(max_workers=max(1, len(sources)), thread_name_prefix="source") as pool:
+        futures = [pool.submit(_ask, s, city, industry, log) for s in sources]
+    # Read the results in CONFIG order, not finishing order: earlier sources win in merge(), as before.
+    found: list[Company] = [c for f in futures for c in f.result()]
 
     unique = dedupe(found)
     log(f"\n{len(found)} found -> {len(unique)} after dedupe")

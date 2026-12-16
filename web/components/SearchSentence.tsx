@@ -6,19 +6,20 @@ import { useEffect, useState } from "react";
 import { type SavedSearch, type Skill } from "@/lib/api";
 import { SavedCard } from "./SavedCard";
 import { SkillsPicker } from "./SkillsPicker";
-import { companiesHref, nice } from "./ui";
+import { companiesHref, inSentence, nice } from "./ui";
 import { JobStatus } from "./JobStatus";
 import { useJob } from "./useJob";
 
 // Ideas offered in the dropdowns under "Not searched yet". Anything you've already searched is listed first.
-const IDEA_INDUSTRIES = ["software", "edtech", "fintech", "ai"]; // the 2 searched + 2 ideas, then "Other"
+// After what you have searched (software, edtech): 4 fields that hire a lot of CS / IT / AI students in Bengaluru.
+const IDEA_INDUSTRIES = ["software", "edtech", "ai", "fintech", "saas", "cybersecurity"];
 const IDEA_CITIES = ["bengaluru", "pune", "hyderabad", "chennai"];
 const OTHER = "__other__";
 
 /**
  * Screen 1. Two dropdowns (Industry, City) fill in the sentence "Small [edtech] companies in [Bengaluru]".
  * "Show companies" opens what's saved for that pair (free, instant).
- * "Search the web for more" runs Phase 1 again (paid: LLM calls, 1 to 7 minutes) as a background job,
+ * "Search the web" (or Enter in a typed box) runs Phase 1 again (paid: a few LLM calls) as a background job,
  * then says how many new companies it found.
  */
 export function SearchSentence({
@@ -57,6 +58,12 @@ export function SearchSentence({
     window.history.replaceState(null, "", `/?${q}`);
   }, [cityN, industryN, picked]);
 
+  // One function for the button AND for Enter in a typed box, so both do exactly the same thing.
+  const canSearch = !search.running && !!cityN && !!industryN;
+  function runSearch() {
+    if (canSearch) search.start("/api/searches", { city: cityN, industry: industryN });
+  }
+
   function show(e: React.FormEvent) {
     e.preventDefault();
     if (cityN && industryN) router.push(companiesHref(cityN, industryN, picked));
@@ -66,23 +73,23 @@ export function SearchSentence({
     <form onSubmit={show}>
       {/* The sentence is now just a read-out of the two dropdowns: one place to change things, not two. */}
       <h1 className="text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
-        Small <span className="text-verdigris">{industryN || "…"}</span> companies in{" "}
+        Small <span className="text-verdigris">{industryN ? inSentence(industryN) : "…"}</span> companies in{" "}
         <span className="text-verdigris">{cityN ? nice(cityN) : "…"}</span>
       </h1>
 
       {/* A job-board style filter row: two single-choice dropdowns and one multi-select. The search button is the
           4th grid item, so it drops under Industry on a wide screen, and after all three pickers on a phone. */}
       <div className="mt-6 grid max-w-4xl gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.4fr]">
-        <Picker label="Industry" value={i} onChange={setI} used={usedIndustries} ideas={IDEA_INDUSTRIES} placeholder="e.g. robotics" />
-        <Picker label="City" value={c} onChange={setC} used={usedCities} ideas={IDEA_CITIES} placeholder="e.g. mumbai" />
+        <Picker label="Industry" value={i} onChange={setI} onEnter={runSearch} used={usedIndustries} ideas={IDEA_INDUSTRIES} placeholder="e.g. robotics, then Enter" />
+        <Picker label="City" value={c} onChange={setC} onEnter={runSearch} used={usedCities} ideas={IDEA_CITIES} placeholder="e.g. mumbai, then Enter" />
         <div className="sm:col-span-2 lg:col-span-1">
           <SkillsPicker options={skillOptions} value={picked} onChange={setPicked} />
         </div>
         <button
           type="button"
           className="btn-primary w-full rounded-lg py-3 text-base shadow-sheet"
-          disabled={search.running || !cityN || !industryN}
-          onClick={() => search.start("/api/searches", { city: cityN, industry: industryN })}
+          disabled={!canSearch}
+          onClick={runSearch}
         >
           <Globe size={17} aria-hidden />
           {search.running ? "Searching the web…" : match ? "Search the web for more" : "Search the web"}
@@ -118,6 +125,7 @@ function Picker({
   label,
   value,
   onChange,
+  onEnter,
   used,
   ideas,
   placeholder,
@@ -125,6 +133,7 @@ function Picker({
   label: string;
   value: string;
   onChange: (v: string) => void;
+  onEnter: () => void;
   used: string[];
   ideas: string[];
   placeholder: string;
@@ -150,6 +159,16 @@ function Picker({
             value={value}
             placeholder={placeholder}
             onChange={(e) => onChange(e.target.value)}
+            // Enter = search the web now. keydown fires once per press, not per letter typed.
+            // preventDefault stops the form from also submitting (that would open the company list).
+            // isComposing: Enter that only confirms a word in a phone/IME keyboard is not "go".
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                onEnter();
+              }
+            }}
+            enterKeyHint="search"
             className={`${box} pr-11`}
           />
           <button

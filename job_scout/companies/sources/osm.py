@@ -80,7 +80,16 @@ class OsmSource:
             print(f"  [osm] using cached answer ({cache_file.name})")
             return json.loads(cache_file.read_text())
 
-        elements = self._overpass_live(query)
+        try:
+            elements = self._overpass_live(query)
+        except SourceError:
+            # Every server busy: an older answer beats none (offices rarely move). Same "using cached"
+            # words as above, so the page shows "using saved map data".
+            if not cache_file.exists():
+                raise
+            days = (time.time() - cache_file.stat().st_mtime) / 86_400
+            print(f"  [osm] using cached answer from {days:.0f} days ago (map servers busy)")
+            return json.loads(cache_file.read_text())
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
         cache_file.write_text(json.dumps(elements))
         return elements

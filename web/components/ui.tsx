@@ -118,6 +118,17 @@ export const companiesHref = (city: string, industry: string, skills: string[] =
 export function nice(x: string) {
   return x
     .split(" ")
-    .map((w) => (w.length <= 2 ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1)))
+    .map((w) => SPELLING[w] ?? (w.length <= 2 ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1)))
+    .join(" ");
+}
+
+/** Words with their own capitals, which the rule above would get wrong ("Saas"). */
+const SPELLING: Record<string, string> = { saas: "SaaS" };
+
+/** A word inside a sentence: lowercase as typed, except words with their own capitals ("small SaaS companies"). */
+export function inSentence(x: string) {
+  return x
+    .split(" ")
+    .map((w) => SPELLING[w] ?? (w === "ai" ? "AI" : w))
     .join(" ");
 }

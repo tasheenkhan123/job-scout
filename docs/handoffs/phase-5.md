@@ -84,6 +84,20 @@ Node runs on Windows (WSL has no Node). First page load ~10 s (MiniLM loads for 
   none). Industry ideas: software, edtech, fintech, AI. "Search the web" is a solid primary button, the 4th grid
   item (under Industry on wide screens, after the pickers on phones). Look: airmail stripe at the top (`.airmail`),
   paper grain on `html`, letterhead hairline under the logo. 56 tests pass. Checked at 1280 and 375 px.
+- Sixth round (her voice note): airmail stripe removed (`.airmail` gone from layout + globals.css; grain and hairline kept).
+  "How it works" rewritten to "you" (short, warm) as white cards with a faint big step number. Industry ideas:
+  software, edtech, AI, fintech, SaaS, cybersecurity (`nice()` / new `inSentence()` spell SaaS and AI). Typing your own
+  industry or city and pressing Enter starts the web search (same `runSearch` as the button; keydown, not per key).
+  **Search progress:** `components/SearchProgress.tsx` turns the job log into 6 steps (pending/running/done/skipped)
+  + an m:ss clock from the new `Job.started` (API). `tests/test_search_log.py` pins the finder log lines it reads.
+  **Speed (measured on her real search):** OSM retries ~17 min then skipped; 2 LLM calls 58 s; 69 site checks 136 s.
+  Changes: sources run at the same time (`finder._ask` in threads, config order kept for merge); OSM 3 tries × 90 s
+  (was 6 × 180 s) then falls back to the older cached answer; `parallel_checks` 32 (114 sites: 182 s → 86 s).
+  The 2 LLM calls stay one after the other (8k tokens/min free tier). `scripts/time_verify.py` re-times site checks.
+  **Root cause found:** WSL networking on her laptop is flaky (no IPv6 route; IPv4 connects/DNS sometimes hang), while
+  Windows reaches the same sites in 1–5 s. That search marked 32 of 69 live companies as dead (chargebee.com,
+  moengage.com…). Fix needs her OK (system setting): `networkingMode=mirrored` in `%USERPROFILE%\.wslconfig` + `wsl
+  --shutdown`. Until then searches lose companies. 60 tests pass. Checked at 1280 and 375 px with a live search.
 - Known rough edges: unresearched matches are guesses (said on the page); "Site not usable" companies still get a
   skill score (from the search's one-liner), unlike CV fit; the companies heading shows the city in lowercase.
 - The Impeccable skill (pbakaus/impeccable) is installed globally at her request; NOT used yet. Note: its audit and

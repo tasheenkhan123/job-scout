@@ -106,6 +106,8 @@ export type Job = {
   error: string | null;
   result: Record<string, unknown> | null;
   cost: { seconds: number; calls: number; tokens_in: number; tokens_out: number } | null;
+  created: number; // unix seconds, when it was queued
+  started: number | null; // unix seconds, when it began running (the search timer counts from here)
 };
 
 /** Server components call FastAPI directly (server to server); only the browser goes through the proxy. */

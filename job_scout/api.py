@@ -319,6 +319,7 @@ class Job:
     result: dict | None = None
     cost: dict | None = None  # seconds, LLM calls, tokens in / out (like the Streamlit pages show)
     created: float = field(default_factory=time.time)
+    started: float | None = None  # when it left the queue: the page shows "running for m:ss" from here
 
 
 class _LineLog(io.TextIOBase):
@@ -343,7 +344,7 @@ KEEP_JOBS = 50
 
 
 def _run(job: Job, fn) -> None:
-    job.state = "running"
+    job.state, job.started = "running", time.time()
     before = (llm.usage.calls, llm.usage.prompt_tokens, llm.usage.completion_tokens)
     t0 = time.monotonic()
     conn = db.connect()  # created and used in this worker thread only

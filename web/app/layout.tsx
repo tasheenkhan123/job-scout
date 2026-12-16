@@ -18,7 +18,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${grotesk.variable} ${letter.variable}`}>
       <body className="min-h-screen">
         {/* The name, centred. The "nothing is ever sent" promise lives on the Email screen, where it matters. */}
-        <div aria-hidden className="airmail h-1.5" />
         {/* Letterhead: the name centred over a hairline, like the top of a sheet of writing paper. */}
         <header className="mx-auto max-w-6xl px-5 sm:px-8">
           <div className="border-b border-rule py-6 text-center">
