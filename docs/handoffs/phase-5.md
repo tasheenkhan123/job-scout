@@ -133,9 +133,10 @@ Node runs on Windows (WSL has no Node). First page load ~10 s (MiniLM loads for 
   https://job-scout-kappa-ruby.vercel.app. Read-only: `scripts/export_demo.py` (WSL python, TestClient, GETs only)
   writes `web/demo-data/demo.json` (no drafts, `matched` blanked, contacts dropped, refuses to write if any CV string
   appears). `NEXT_PUBLIC_DEMO=1` (Production + Preview) -> `lib/server.ts` reads the snapshot, rewrites off, Search /
-  Research / skills disabled, draft page = "Drafts are private". Not git-connected yet (Vercel GitHub app not
-  installed), so UPDATE = re-run the export, commit, then `npx vercel deploy --prod` from the repo root (Bash, not
-  PowerShell piping: it adds a BOM). `.vercelignore` allow-lists only `web/`. Checked live at 1280 and 375 px.
+  Research / skills disabled, draft page = "Drafts are private". Git-connected (Vercel GitHub app has access to
+  job-scout + shiftly only), so every push to main redeploys. UPDATE the data = re-run the export, commit, push.
+  Setting env values: use Bash, not PowerShell piping (it adds a BOM). `.vercelignore` allow-lists only `web/` (for
+  manual `vercel deploy`). Checked live at 1280 and 375 px.
 - Known rough edges: unresearched matches are guesses (said on the page); "Site not usable" companies still get a
   skill score (from the search's one-liner), unlike CV fit; the companies heading shows the city in lowercase.
 - The Impeccable skill (pbakaus/impeccable) is installed globally at her request; NOT used yet. Note: its audit and
