@@ -1,0 +1,8 @@
+# Deploying from this laptop (`vercel deploy`) uploads ONLY the web app. An allow-list, not a block-list:
+# everything is ignored, then web/ is let back in. So data/ (CV, database), .env and anything added later
+# can never be uploaded by accident.
+/*
+!/web
+/web/node_modules
+/web/.next
+/web/.env*

@@ -129,6 +129,13 @@ Node runs on Windows (WSL has no Node). First page load ~10 s (MiniLM loads for 
   works all bold grotesk; serif Literata only on the letter); one card style (How it works = same full `rule` border
   as the Next up list; faint big step numbers removed). Checked at 1280 and 375 px; tsc clean.
   Not seen: the running card at 375 px (done line checked; a second search would spend LLM calls).
+- Live demo (Vercel Hobby, account tasheenk18-6530, project `job-scout`, root dir `web`):
+  https://job-scout-kappa-ruby.vercel.app. Read-only: `scripts/export_demo.py` (WSL python, TestClient, GETs only)
+  writes `web/demo-data/demo.json` (no drafts, `matched` blanked, contacts dropped, refuses to write if any CV string
+  appears). `NEXT_PUBLIC_DEMO=1` (Production + Preview) -> `lib/server.ts` reads the snapshot, rewrites off, Search /
+  Research / skills disabled, draft page = "Drafts are private". Not git-connected yet (Vercel GitHub app not
+  installed), so UPDATE = re-run the export, commit, then `npx vercel deploy --prod` from the repo root (Bash, not
+  PowerShell piping: it adds a BOM). `.vercelignore` allow-lists only `web/`. Checked live at 1280 and 375 px.
 - Known rough edges: unresearched matches are guesses (said on the page); "Site not usable" companies still get a
   skill score (from the search's one-liner), unlike CV fit; the companies heading shows the city in lowercase.
 - The Impeccable skill (pbakaus/impeccable) is installed globally at her request; NOT used yet. Note: its audit and

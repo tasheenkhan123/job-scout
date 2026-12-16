@@ -2,6 +2,9 @@
 
 **Find small companies in a city, learn what they really do, and write to them yourself.**
 
+**Live demo: [job-scout-kappa-ruby.vercel.app](https://job-scout-kappa-ruby.vercel.app)** (read-only, with saved data;
+searching, research and writing run in the local app).
+
 Small companies rarely post jobs, so they are easy to miss. Job Scout finds them, reads their websites, and helps
 write a short, specific email. You review every email and send it yourself: the app never sends anything.
 
