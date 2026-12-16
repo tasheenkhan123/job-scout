@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Literata, Schibsted_Grotesk } from "next/font/google";
 import Link from "next/link";
-import { Compass } from "lucide-react";
 import "./globals.css";
 
 // next/font downloads the fonts once and serves them from this app (no request to Google from the
@@ -18,14 +17,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${grotesk.variable} ${letter.variable}`}>
       <body className="min-h-screen">
-        {/* Letterhead: a small compass mark (a scout finds the way), the name, and one line on what it does,
+        {/* Letterhead: the city-tile mark (a square of street map with one pin: a small company in your city),
+            the name, and one line on what it does,
             centred over a hairline like the top of a sheet of writing paper. */}
         <header className="mx-auto max-w-6xl px-5 sm:px-8">
           <div className="border-b border-rule py-6 text-center">
             <Link href="/" className="inline-flex items-center gap-2.5 text-2xl font-extrabold tracking-tight sm:text-3xl">
-              <span aria-hidden className="flex h-9 w-9 items-center justify-center rounded-full bg-verdigris text-white shadow-card sm:h-10 sm:w-10">
-                <Compass size={20} strokeWidth={2.25} />
-              </span>
+              <CityTile />
               <span>
                 Job <span className="text-verdigris">Scout</span>
               </span>
@@ -36,5 +34,18 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <main className="mx-auto max-w-6xl px-5 pb-16 sm:px-8">{children}</main>
       </body>
     </html>
+  );
+}
+
+/** The logo: a green tile of street map (blocks and one diagonal road) with a single pin. Drawn as SVG so it
+ *  stays sharp at any size and needs no image file. */
+function CityTile() {
+  return (
+    <svg viewBox="0 0 34 34" aria-hidden className="h-9 w-9 sm:h-10 sm:w-10">
+      <rect x="1" y="1" width="32" height="32" rx="8" className="fill-verdigris" />
+      <path d="M1 12 H33 M1 23 H33 M11 1 V33 M23 1 V33 M1 31 L31 1" stroke="#fff" strokeWidth="1.4" opacity="0.35" />
+      <circle cx="23" cy="12" r="5" fill="#fff" />
+      <circle cx="23" cy="12" r="2.2" className="fill-verdigris" />
+    </svg>
   );
 }

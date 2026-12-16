@@ -72,10 +72,9 @@ export function SearchSentence({
   return (
     <form onSubmit={show}>
       {/* The sentence is now just a read-out of the two dropdowns: one place to change things, not two. */}
-      {/* Serif, like the first line of a letter. The two words you picked get a highlighter swipe (a light green
-          band over the lower half): that is what changes when you pick, so that is what is marked. */}
-      <h1 className="font-letter text-3xl font-semibold leading-snug tracking-tight sm:text-[2.75rem] sm:leading-tight">
-        Small <Mark>{industryN ? inSentence(industryN) : "…"}</Mark> companies in <Mark>{cityN ? nice(cityN) : "…"}</Mark>
+      {/* Plain on purpose: one colour, no marked words (she found highlighting the picked words distracting). */}
+      <h1 className="text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
+        Small {industryN ? inSentence(industryN) : "…"} companies in {cityN ? nice(cityN) : "…"}
       </h1>
 
       {/* A job-board style filter row: two single-choice dropdowns and one multi-select. The search button is the
@@ -115,15 +114,6 @@ export function SearchSentence({
         )}
       </div>
     </form>
-  );
-}
-
-/** A highlighter swipe behind a word. box-decoration-clone keeps the band whole if the words wrap. */
-function Mark({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="rounded-sm bg-[linear-gradient(transparent_55%,theme(colors.verdigris.mark)_55%)] box-decoration-clone px-1 text-verdigris">
-      {children}
-    </span>
   );
 }
 

@@ -110,6 +110,9 @@ Node runs on Windows (WSL has no Node). First page load ~10 s (MiniLM loads for 
   green (`bg-verdigris-soft`, verdigris button), not navy. Letterhead: compass mark in a verdigris circle + tagline
   "Find small companies. Learn what they do. Write to them yourself." Headline: serif (`font-letter`), the picked
   industry and city get a highlighter swipe (`Mark` in SearchSentence, new token `verdigris.mark` #C6E2DC).
+  Then: logo is the "city tile" (her pick from 3 options: green square of street map + one pin, `CityTile` SVG in
+  layout.tsx); headline back to plain grotesk bold, NO highlighted/coloured words (she dislikes highlighting).
+  Tagline kept. Not yet browser-checked at 1280/375. Next: 5 background options (she finds the grey + grain "AI-looking").
 - Known rough edges: unresearched matches are guesses (said on the page); "Site not usable" companies still get a
   skill score (from the search's one-liner), unlike CV fit; the companies heading shows the city in lowercase.
 - The Impeccable skill (pbakaus/impeccable) is installed globally at her request; NOT used yet. Note: its audit and
