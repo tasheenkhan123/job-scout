@@ -21,7 +21,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             the name, and one line on what it does,
             centred over a hairline like the top of a sheet of writing paper. */}
         <header className="mx-auto max-w-6xl px-5 sm:px-8">
-          <div className="border-b border-rule py-6 text-center">
+          <div className="py-6 text-center">
             <Link href="/" className="inline-flex items-center gap-2.5 text-2xl font-extrabold tracking-tight sm:text-3xl">
               <CityTile />
               <span>
