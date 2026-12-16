@@ -31,7 +31,6 @@ export function SavedCard({ s, label, skills = [] }: { s: SavedSearch; label: st
       href={companiesHref(s.city, s.industry, skills)}
       className="group relative block overflow-hidden rounded-2xl border border-verdigris/20 bg-verdigris-soft p-5 text-ink shadow-card transition-colors hover:border-verdigris/50 sm:p-7"
     >
-      <Cancellation />
 
       <div className="relative">
         <h2 className="font-letter text-2xl font-semibold sm:text-3xl">{label}</h2>
@@ -74,16 +73,5 @@ export function SavedCard({ s, label, skills = [] }: { s: SavedSearch; label: st
         <ArrowRight size={15} aria-hidden className="transition-transform group-hover:translate-x-0.5" />
       </span>
     </Link>
-  );
-}
-
-/** The wavy lines a post office prints over a stamp: the app's letter theme, as a faint texture. */
-function Cancellation() {
-  return (
-    <svg aria-hidden viewBox="0 0 220 90" className="pointer-events-none absolute -right-6 top-5 w-56 text-verdigris/[0.09] sm:w-72">
-      {[10, 26, 42, 58, 74].map((y) => (
-        <path key={y} d={`M0 ${y} q 13.75 -9 27.5 0 t 27.5 0 t 27.5 0 t 27.5 0 t 27.5 0 t 27.5 0 t 27.5 0 t 27.5 0`} fill="none" stroke="currentColor" strokeWidth="3" />
-      ))}
-    </svg>
   );
 }

@@ -6,7 +6,8 @@ export default {
   theme: {
     extend: {
       colors: {
-        paper: "#EEF1F4", // the desk: a cool airmail grey
+        paper: "#EEF1F4", // a cool grey for hover rows and chips inside cards
+        grid: "#E6EDF4", // the notebook squares behind the page: pale blue, barely there
         sheet: "#FFFFFF", // the letter itself, and every card
         rule: "#D3DAE3", // hairlines between rows
         ink: "#18233D", // fountain-pen navy: all main text

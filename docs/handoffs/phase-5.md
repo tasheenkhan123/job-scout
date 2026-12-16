@@ -113,6 +113,7 @@ Node runs on Windows (WSL has no Node). First page load ~10 s (MiniLM loads for 
   Then: logo is the "city tile" (her pick from 3 options: green square of street map + one pin, `CityTile` SVG in
   layout.tsx); headline back to plain grotesk bold, NO highlighted/coloured words (she dislikes highlighting).
   Tagline kept. Not yet browser-checked at 1280/375. Next: 5 background options (she finds the grey + grain "AI-looking").
+- Eighth round: background is the "squared notebook" (her pick of 5): white `html` with 22 px pale-blue squares (new token `grid` #E6EDF4, two linear-gradients in globals.css); grain removed. `paper` grey kept for hover rows/chips. Wavy postmark lines (`Cancellation`) removed from `SavedCard`. Checked at 1280 and 375 px; tsc clean.
 - Known rough edges: unresearched matches are guesses (said on the page); "Site not usable" companies still get a
   skill score (from the search's one-liner), unlike CV fit; the companies heading shows the city in lowercase.
 - The Impeccable skill (pbakaus/impeccable) is installed globally at her request; NOT used yet. Note: its audit and
