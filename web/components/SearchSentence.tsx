@@ -1,8 +1,10 @@
 "use client";
 
-import { ArrowRight, ChevronDown, Globe, X } from "lucide-react";
+import { ChevronDown, Globe, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { type SavedSearch } from "@/lib/api";
+import { SavedCard } from "./SavedCard";
 import { companiesHref } from "./ui";
 import { JobStatus } from "./JobStatus";
 import { useJob } from "./useJob";
@@ -33,7 +35,7 @@ export function SearchSentence({
 }: {
   city: string;
   industry: string;
-  saved: { city: string; industry: string }[];
+  saved: SavedSearch[];
 }) {
   const router = useRouter();
   const [c, setC] = useState(city);
@@ -46,6 +48,7 @@ export function SearchSentence({
 
   const usedCities = [...new Set(saved.map((s) => s.city))];
   const usedIndustries = [...new Set(saved.map((s) => s.industry))];
+  const match = saved.find((s) => s.city === cityN && s.industry === industryN);
 
   function show(e: React.FormEvent) {
     e.preventDefault();
@@ -65,18 +68,32 @@ export function SearchSentence({
         <Picker label="City" value={c} onChange={setC} used={usedCities} ideas={IDEA_CITIES} placeholder="e.g. mumbai" />
       </div>
 
-      <div className="mt-7 flex flex-wrap items-center gap-3">
-        <button type="submit" className="btn-primary" disabled={!cityN || !industryN}>
-          Show companies <ArrowRight size={16} aria-hidden />
-        </button>
+      {/* Only the search you picked: its card opens the company list. Not searched yet = an empty card. */}
+      <div className="mt-8 max-w-2xl">
+        {match ? (
+          <SavedCard s={match} label={`${nice(industryN)} in ${nice(cityN)}`} />
+        ) : (
+          cityN &&
+          industryN && (
+            <div className="rounded-xl border border-dashed border-rule px-5 py-6">
+              <p className="font-bold">
+                {nice(industryN)} in {nice(cityN)}: not searched yet
+              </p>
+              <p className="mt-1 text-sm text-pencil">Search the web below to find companies for it.</p>
+            </div>
+          )
+        )}
+      </div>
+
+      <div className="mt-5 flex flex-wrap items-center gap-3">
         <button
           type="button"
-          className="btn-quiet"
+          className={match ? "btn-quiet" : "btn-primary"}
           disabled={search.running || !cityN || !industryN}
           onClick={() => search.start("/api/searches", { city: cityN, industry: industryN })}
         >
           <Globe size={16} aria-hidden />
-          {search.running ? "Searching the web…" : "Search the web for more"}
+          {search.running ? "Searching the web…" : match ? "Search the web for more" : "Search the web"}
         </button>
       </div>
       <JobStatus job={search.job} startError={search.startError} />
