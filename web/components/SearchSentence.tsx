@@ -23,8 +23,8 @@ export function nice(x: string) {
 /**
  * Screen 1. Two dropdowns (Industry, City) fill in the sentence "Small [edtech] companies in [Bengaluru]".
  * "Show companies" opens what's saved for that pair (free, instant).
- * "Search the web for more" runs Phase 1 again (paid: LLM calls, a few minutes) as a background job,
- * then opens the list.
+ * "Search the web for more" runs Phase 1 again (paid: LLM calls, 1 to 7 minutes) as a background job,
+ * then says how many new companies it found.
  */
 export function SearchSentence({
   city,
@@ -40,11 +40,12 @@ export function SearchSentence({
   const [i, setI] = useState(industry);
   const cityN = c.trim().toLowerCase();
   const industryN = i.trim().toLowerCase();
-  const search = useJob("search", `${cityN}/${industryN}`, () => router.push(companiesHref(cityN, industryN)));
+  // When a search finishes we stay here: the status line says how many new companies it found, and
+  // router.refresh() updates the "Your searches" cards. Jumping straight to the list hid that result.
+  const search = useJob("search", `${cityN}/${industryN}`, () => router.refresh());
 
   const usedCities = [...new Set(saved.map((s) => s.city))];
   const usedIndustries = [...new Set(saved.map((s) => s.industry))];
-  const searchedBefore = saved.some((s) => s.city === cityN && s.industry === industryN);
 
   function show(e: React.FormEvent) {
     e.preventDefault();
@@ -77,11 +78,6 @@ export function SearchSentence({
           <Globe size={16} aria-hidden />
           {search.running ? "Searching the web…" : "Search the web for more"}
         </button>
-        <span className="text-xs text-pencil">
-          {searchedBefore || !cityN || !industryN
-            ? "The web search uses OpenStreetMap plus about 5 LLM calls; a few minutes."
-            : "Not searched yet: “Show companies” will be empty. Search the web first (about 5 LLM calls, a few minutes)."}
-        </span>
       </div>
       <JobStatus job={search.job} startError={search.startError} />
     </form>

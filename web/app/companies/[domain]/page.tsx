@@ -3,18 +3,20 @@ import {
   AlertTriangle,
   ArrowRight,
   AtSign,
+  Building2,
   Code2,
   ExternalLink,
   Globe,
   Lightbulb,
   Package,
   ShieldCheck,
+  Target,
   Users,
   type LucideIcon,
 } from "lucide-react";
 import { ResearchButton } from "@/components/ResearchButton";
 import { Track } from "@/components/Track";
-import { Avatar, Pill, Trail, companiesHref } from "@/components/ui";
+import { Avatar, Pill, Trail, companiesHref, matchPercent, sizeLabel } from "@/components/ui";
 import { ApiError, type Dossier, type Fact, domainOf, serverGet } from "@/lib/api";
 
 // Screen 3: one company. Server component: the dossier is fetched on the server; only the
@@ -64,8 +66,16 @@ export default async function CompanyPage({ params }: { params: Promise<{ domain
               <Globe size={14} aria-hidden />
               {domainOf(company.website)}
             </a>
-            <Pill>{company.size ?? "unknown"} size</Pill>
-            {d.fit !== null && <Pill tone="verdigris">fit {d.fit.toFixed(2)}</Pill>}
+            {sizeLabel(company.size) && (
+              <Pill tone="sky" icon={Building2}>
+                {sizeLabel(company.size)}
+              </Pill>
+            )}
+            {d.fit !== null && (
+              <Pill tone="verdigris" icon={Target}>
+                {matchPercent(d.fit)}% match with your CV
+              </Pill>
+            )}
           </div>
         </div>
       </header>

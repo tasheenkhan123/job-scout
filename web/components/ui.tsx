@@ -62,13 +62,25 @@ export function StagePill({ stage }: { stage: Stage }) {
   );
 }
 
-const FIT_MAX = 0.6; // scores sit between ~0.1 and ~0.55; 0.45+ is a strong match
+const FIT_MAX = 0.6; // raw scores sit between ~0.1 and ~0.55; 0.45+ is a strong match
+
+/** The raw fit (a cosine similarity, e.g. 0.48) as a match percentage: how close it is to the best score we
+ *  ever see (0.6). So 0.48 -> 80%. It's a ranking aid, not "80% chance they hire you". */
+export function matchPercent(fit: number) {
+  return Math.round(Math.min(fit / FIT_MAX, 1) * 100);
+}
+
+/** "mid" -> "Medium company". Unknown size returns null, so nothing is shown. */
+export function sizeLabel(size: string | null | undefined) {
+  const names: Record<string, string> = { small: "Small company", mid: "Medium company", large: "Large company" };
+  return size ? names[size] ?? null : null;
+}
 
 export function FitBar({ fit, matched }: { fit: number | null; matched?: string }) {
   if (fit === null) return <span className="text-xs text-pencil">no score</span>;
   return (
     <span className="flex flex-col items-end gap-1" title={matched ? `Closest match: ${matched}` : undefined}>
-      <span className="text-sm font-bold tabular-nums">{fit.toFixed(2)}</span>
+      <span className="text-sm font-bold tabular-nums">{matchPercent(fit)}%</span>
       <span className="h-1.5 w-16 rounded-full bg-rule">
         <span className="block h-1.5 rounded-full bg-verdigris" style={{ width: `${Math.min(fit / FIT_MAX, 1) * 100}%` }} />
       </span>

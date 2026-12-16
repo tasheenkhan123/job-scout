@@ -20,9 +20,6 @@ export function ResearchButton({ domain, again, primary }: { domain: string; aga
         <FileSearch size={16} aria-hidden />
         {research.running ? "Researching…" : again ? "Research again" : "Research this company"}
       </button>
-      <p className="mt-2 text-xs text-pencil">
-        Reads up to 7 of their pages (1 s apart, robots.txt respected), then 1 LLM call of about 4k tokens. 15 to 60 s.
-      </p>
       <JobStatus job={research.job} startError={research.startError} />
     </div>
   );

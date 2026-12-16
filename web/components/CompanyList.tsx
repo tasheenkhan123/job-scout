@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ChevronRight, Search } from "lucide-react";
 import { useState } from "react";
 import type { CompanyRow, Stage } from "@/lib/api";
-import { Avatar, FitBar, StagePill } from "./ui";
+import { Avatar, FitBar, StagePill, sizeLabel } from "./ui";
 
 const TABS: { id: string; label: string; stages: Stage[] | null }[] = [
   { id: "all", label: "All", stages: null },
@@ -75,7 +75,7 @@ export function CompanyList({ companies }: { companies: CompanyRow[] }) {
                 </span>
                 <span className="mt-0.5 block truncate text-sm text-pencil">
                   {c.description || c.domain}
-                  <span className="hidden sm:inline"> ({c.size})</span>
+                  {sizeLabel(c.size) && <span className="hidden sm:inline"> · {sizeLabel(c.size)}</span>}
                 </span>
               </span>
               <FitBar fit={c.fit} matched={c.matched} />
@@ -90,8 +90,8 @@ export function CompanyList({ companies }: { companies: CompanyRow[] }) {
         )}
       </ul>
       <p className="mt-3 text-xs text-pencil">
-        Best fit first. Fit compares what a company does with your CV strengths (local embeddings, free); about 0.45 and up is a
-        strong match. Large companies are hidden.
+        Best match first. The match % compares what a company does with your CV (worked out free on your laptop); 75% and
+        up is a strong match. Large companies are hidden.
       </p>
     </section>
   );

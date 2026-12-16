@@ -65,6 +65,10 @@ Node runs on Windows (WSL has no Node). First page load ~10 s (MiniLM loads for 
   groups "Already searched" / "Not searched yet", plus "Other (type your own)…"). The headline sentence is now
   read-only. No step trail on `/` (it only said "Search"). Header: "Job Scout" centred and bigger. The "Nothing is
   ever sent" line left the header and is a blue note under "Copy the email" on the Email screen.
+- Second round: no hint line under the search buttons; a finished search stays on `/` and says "N new companies"
+  (it used to jump to the list, hiding the result). `JobStatus` shows no log or token counts, only a plain line.
+  Size is a pill ("Medium company"), fit is "52% match with your CV" (`matchPercent` in `ui.tsx`, fit / 0.6).
+  "No draft yet" card has an "About <company>" block (search description, 2 products, website link).
 - The Impeccable skill (pbakaus/impeccable) is installed globally at her request; NOT used yet. Note: its audit and
   critique reports may upload to impeccable.style unless opted out, it downloads an engine binary, and `hooks on`
   edits Claude settings. Tell her before the first run.

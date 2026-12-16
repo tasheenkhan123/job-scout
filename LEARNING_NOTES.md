@@ -183,6 +183,8 @@ Researching 50 companies + drafting 10 costs about $0.12-0.19 on a paid tier, or
 - **`field-sizing: content`:** CSS that makes an input or textarea grow with its text (the search sentence, the letter body).
 - **Accessible name:** what a screen reader announces for a control; a `<label>` wrapping an input can produce a wrong one, `aria-label` sets it directly.
 - **Native `<select>` vs custom dropdown:** the Search screen uses real `<select>`s styled with CSS (`appearance-none` + a chevron icon). Native means keyboard, screen readers and the phone's own picker work for free. A custom dropdown (or a library like Radix/Headless UI) allows type-to-filter, but you must build the keyboard and ARIA handling yourself. "Other (type your own)…" swaps the select for a text box, so new cities still work. `<optgroup>` splits options into "Already searched" (instant, free) and "Not searched yet".
+- **Show results, hide process:** job logs and token counts are for the developer (still in `GET /api/jobs` and the API console), not the user. The page shows one plain line ("Reading their website… usually under a minute") and the outcome ("Search finished: 3 new companies"). A search that jumped straight to the list hid that outcome, so a run that found nothing new looked broken.
+- **Fit as a match %:** the raw fit is a cosine similarity (~0.1 to 0.55). Shown as % of the best score we see (0.6): 0.48 -> 80%. Honest caveat: it ranks companies against each other; it isn't a probability.
 - **One source of truth for input:** the headline sentence used to be editable *and* the chips changed it: two ways to do one thing. Now the dropdowns are the only input and the sentence just reads them out.
 
 ## Bugs and challenges solved

@@ -3,11 +3,13 @@
 import {
   BadgeCheck,
   BookOpen,
+  Building2,
   Check as CheckIcon,
   Copy,
   ExternalLink,
   Globe,
   ListChecks,
+  Package,
   PenLine,
   RefreshCw,
   Save,
@@ -16,7 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { useState } from "react";
-import { type Check, type Fact, type Review, send } from "@/lib/api";
+import { type Check, type Fact, type Review, domainOf, send } from "@/lib/api";
 import { JobStatus } from "./JobStatus";
 import { Postmark } from "./Postmark";
 import { Avatar, Pill, Trail, companiesHref } from "./ui";
@@ -116,15 +118,12 @@ export function DraftDesk({ initial }: { initial: Review }) {
           {!draft ? (
             <div className="rounded-sm bg-sheet p-6 shadow-sheet sm:p-10">
               <h2 className="text-xl font-bold">No draft yet</h2>
-              <p className="mt-2 max-w-prose text-pencil">
-                Writing one takes 2 to 4 LLM calls, about 1 to 3 minutes on the free tier: write, judge against 14 checks,
-                and rewrite once if any fail.
-              </p>
-              <button className="btn-primary mt-5" disabled={writeJob.running} onClick={rewrite}>
+              <button className="btn-primary mt-4" disabled={writeJob.running} onClick={rewrite}>
                 <PenLine size={16} aria-hidden />
                 {writeJob.running ? "Writing…" : "Write the draft"}
               </button>
               <JobStatus job={writeJob.job} startError={writeJob.startError} />
+              <AboutCompany review={review} />
             </div>
           ) : (
             <>
@@ -258,6 +257,40 @@ export function DraftDesk({ initial }: { initial: Review }) {
           )}
         </aside>
       </div>
+    </div>
+  );
+}
+
+/** A short "who are they" under "No draft yet", so you know who you're writing to before you press the button.
+ *  The one-line description from the search reads cleaner than the site's own marketing line, so it goes first. */
+function AboutCompany({ review }: { review: Review }) {
+  const c = review.company;
+  const p = review.profile;
+  const summary = c.description || p.what_they_do?.value;
+  const products = (p.products ?? []).slice(0, 2);
+  if (!summary && !products.length) return null;
+  return (
+    <div className="mt-8 border-t border-rule pt-6">
+      <h3 className="flex items-center gap-2 font-bold">
+        <Building2 size={17} aria-hidden className="text-sky" />
+        About {c.name}
+      </h3>
+      {summary && <p className="mt-2 max-w-prose">{summary}</p>}
+      {products.length > 0 && (
+        <ul className="mt-3 space-y-1.5 text-sm">
+          {products.map((f) => (
+            <li key={f.value} className="flex gap-2">
+              <Package size={15} aria-hidden className="mt-0.5 shrink-0 text-pencil" />
+              <span>{f.value}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <a href={c.website} target="_blank" rel="noreferrer" className="link mt-4 inline-flex items-center gap-1 text-sm">
+        <Globe size={14} aria-hidden />
+        Visit {domainOf(c.website)}
+        <ExternalLink size={12} aria-hidden />
+      </a>
     </div>
   );
 }
