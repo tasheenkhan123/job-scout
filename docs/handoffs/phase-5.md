@@ -106,6 +106,10 @@ Node runs on Windows (WSL has no Node). First page load ~10 s (MiniLM loads for 
   texture, white "Open the list" button. Next up: no Sparkles, serif heading + plain sentence outside the list, rows
   show an action verb by stage and a match ring (SVG) instead of a bare %. How it works: no numbers or boxes, icons on a
   dashed route (across at lg, down on phones), last step "Send it yourself" filled. Checked at 1280 and 375 px.
+  Then her feedback: How it works restored to the round-6 cards (she didn't like the route); the saved card is light
+  green (`bg-verdigris-soft`, verdigris button), not navy. Letterhead: compass mark in a verdigris circle + tagline
+  "Find small companies. Learn what they do. Write to them yourself." Headline: serif (`font-letter`), the picked
+  industry and city get a highlighter swipe (`Mark` in SearchSentence, new token `verdigris.mark` #C6E2DC).
 - Known rough edges: unresearched matches are guesses (said on the page); "Site not usable" companies still get a
   skill score (from the search's one-liner), unlike CV fit; the companies heading shows the city in lowercase.
 - The Impeccable skill (pbakaus/impeccable) is installed globally at her request; NOT used yet. Note: its audit and

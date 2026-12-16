@@ -11,7 +11,7 @@ export default {
         rule: "#D3DAE3", // hairlines between rows
         ink: "#18233D", // fountain-pen navy: all main text
         pencil: "#697386", // secondary text
-        verdigris: { DEFAULT: "#0E6B66", soft: "#E1EFED" }, // actions, passed checks, "draft ready"
+        verdigris: { DEFAULT: "#0E6B66", soft: "#E1EFED", mark: "#C6E2DC" }, // actions, passed checks, "draft ready"; mark = highlighter
         stamp: { DEFAULT: "#5B3E96", soft: "#EEE9F6" }, // approved, and only approved
         amber: { DEFAULT: "#9A5B0B", soft: "#F6ECDA" }, // failed checks, warnings
         sky: { DEFAULT: "#2C5A8C", soft: "#E4EDF7" }, // clients, links to other companies, "researched"
