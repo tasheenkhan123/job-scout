@@ -2,25 +2,18 @@
 
 import { ChevronDown, Globe, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { type SavedSearch } from "@/lib/api";
+import { useEffect, useState } from "react";
+import { type SavedSearch, type Skill } from "@/lib/api";
 import { SavedCard } from "./SavedCard";
-import { companiesHref } from "./ui";
+import { SkillsPicker } from "./SkillsPicker";
+import { companiesHref, nice } from "./ui";
 import { JobStatus } from "./JobStatus";
 import { useJob } from "./useJob";
 
 // Ideas offered in the dropdowns under "Not searched yet". Anything you've already searched is listed first.
-const IDEA_INDUSTRIES = ["software", "fintech", "ai", "healthtech", "edtech"];
+const IDEA_INDUSTRIES = ["software", "edtech", "fintech", "ai"]; // the 2 searched + 2 ideas, then "Other"
 const IDEA_CITIES = ["bengaluru", "pune", "hyderabad", "chennai"];
 const OTHER = "__other__";
-
-/** "ai" -> "AI", "new delhi" -> "New Delhi": 2-letter words are acronyms, the rest get a capital first letter. */
-export function nice(x: string) {
-  return x
-    .split(" ")
-    .map((w) => (w.length <= 2 ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1)))
-    .join(" ");
-}
 
 /**
  * Screen 1. Two dropdowns (Industry, City) fill in the sentence "Small [edtech] companies in [Bengaluru]".
@@ -32,14 +25,19 @@ export function SearchSentence({
   city,
   industry,
   saved,
+  skills,
+  skillOptions,
 }: {
   city: string;
   industry: string;
   saved: SavedSearch[];
+  skills: string[];
+  skillOptions: Skill[];
 }) {
   const router = useRouter();
   const [c, setC] = useState(city);
   const [i, setI] = useState(industry);
+  const [picked, setPicked] = useState(skills);
   const cityN = c.trim().toLowerCase();
   const industryN = i.trim().toLowerCase();
   // When a search finishes we stay here: the status line says how many new companies it found, and
@@ -50,9 +48,18 @@ export function SearchSentence({
   const usedIndustries = [...new Set(saved.map((s) => s.industry))];
   const match = saved.find((s) => s.city === cityN && s.industry === industryN);
 
+  // Keep the picks in the URL (/?city=…&industry=…&skills=python,java), so a refresh or a shared link shows
+  // the same thing. replaceState, not router.push: it changes the address only, with no server round trip
+  // and no new Back-button entry per click. Next.js keeps its router in step with it.
+  useEffect(() => {
+    if (!cityN || !industryN) return;
+    const q = new URLSearchParams({ city: cityN, industry: industryN, ...(picked.length ? { skills: picked.join(",") } : {}) });
+    window.history.replaceState(null, "", `/?${q}`);
+  }, [cityN, industryN, picked]);
+
   function show(e: React.FormEvent) {
     e.preventDefault();
-    if (cityN && industryN) router.push(companiesHref(cityN, industryN));
+    if (cityN && industryN) router.push(companiesHref(cityN, industryN, picked));
   }
 
   return (
@@ -63,15 +70,30 @@ export function SearchSentence({
         <span className="text-verdigris">{cityN ? nice(cityN) : "…"}</span>
       </h1>
 
-      <div className="mt-6 grid max-w-2xl gap-4 sm:grid-cols-2">
+      {/* A job-board style filter row: two single-choice dropdowns and one multi-select. The search button is the
+          4th grid item, so it drops under Industry on a wide screen, and after all three pickers on a phone. */}
+      <div className="mt-6 grid max-w-4xl gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.4fr]">
         <Picker label="Industry" value={i} onChange={setI} used={usedIndustries} ideas={IDEA_INDUSTRIES} placeholder="e.g. robotics" />
         <Picker label="City" value={c} onChange={setC} used={usedCities} ideas={IDEA_CITIES} placeholder="e.g. mumbai" />
+        <div className="sm:col-span-2 lg:col-span-1">
+          <SkillsPicker options={skillOptions} value={picked} onChange={setPicked} />
+        </div>
+        <button
+          type="button"
+          className="btn-primary w-full rounded-lg py-3 text-base shadow-sheet"
+          disabled={search.running || !cityN || !industryN}
+          onClick={() => search.start("/api/searches", { city: cityN, industry: industryN })}
+        >
+          <Globe size={17} aria-hidden />
+          {search.running ? "Searching the web…" : match ? "Search the web for more" : "Search the web"}
+        </button>
       </div>
+      <JobStatus job={search.job} startError={search.startError} />
 
       {/* Only the search you picked: its card opens the company list. Not searched yet = an empty card. */}
-      <div className="mt-8 max-w-2xl">
+      <div className="mt-8 max-w-4xl">
         {match ? (
-          <SavedCard s={match} label={`${nice(industryN)} in ${nice(cityN)}`} />
+          <SavedCard s={match} label={`${nice(industryN)} in ${nice(cityN)}`} skills={picked} />
         ) : (
           cityN &&
           industryN && (
@@ -79,24 +101,11 @@ export function SearchSentence({
               <p className="font-bold">
                 {nice(industryN)} in {nice(cityN)}: not searched yet
               </p>
-              <p className="mt-1 text-sm text-pencil">Search the web below to find companies for it.</p>
+              <p className="mt-1 text-sm text-pencil">Press “Search the web” to find companies for it.</p>
             </div>
           )
         )}
       </div>
-
-      <div className="mt-5 flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          className={match ? "btn-quiet" : "btn-primary"}
-          disabled={search.running || !cityN || !industryN}
-          onClick={() => search.start("/api/searches", { city: cityN, industry: industryN })}
-        >
-          <Globe size={16} aria-hidden />
-          {search.running ? "Searching the web…" : match ? "Search the web for more" : "Search the web"}
-        </button>
-      </div>
-      <JobStatus job={search.job} startError={search.startError} />
     </form>
   );
 }

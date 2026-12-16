@@ -33,6 +33,9 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(cvmod, "CV_JSON", tmp_path / "cv.json")
     api._fits.update(key=None, scores={})  # the fit cache is module-level: start each test empty
     api._jobs.clear()
+    from job_scout import skills
+    skills._cache.update(key=None, vectors={})  # module-level caches too: two tests can share a data key
+    skills._avail.update(key=None, skills=[])
 
     conn = db.connect()
     db.upsert_companies(conn, [
@@ -151,3 +154,56 @@ def test_a_failing_job_reports_the_error_instead_of_crashing(client, monkeypatch
     monkeypatch.setattr(api, "draft_one", broken)
     job = wait_for(client, client.post("/api/drafts/acme.io/generate").json()["id"])
     assert job["state"] == "error" and "daily token limit" in job["error"]
+
+
+# ---------- Skills filter ----------------------------------------------------------------------
+def fake_embedder():
+    """Stands in for MiniLM: one dimension per word we care about, so "closeness" is easy to predict."""
+    words = ["python", "react", "data"]
+    return lambda texts: [[t.lower().count(w) for w in words] + [0.01] for t in texts]
+
+
+def test_skills_rank_the_list_and_tag_only_researched_tech_stack(client, monkeypatch):
+    from job_scout import skills
+    from job_scout.research import knowledge
+    monkeypatch.setattr(knowledge, "embedder", fake_embedder)
+    conn = db.connect()  # Beta Labs gets researched, with Python named in its tech stack
+    beta = {**PROFILE, "what_they_do": {"value": "Python data platform", "source_url": "https://beta.dev"},
+            "tech_stack": [{"value": "Python 3", "source_url": "https://beta.dev/jobs"}]}
+    db.save_profile(conn, "beta.dev", True, [], json.dumps(beta), kept=2, dropped=0)
+    conn.close()
+
+    data = client.get("/api/companies", params={"skills": "python"}).json()
+    assert data["skills"] == [{"slug": "python", "label": "Python"}]
+    assert data["companies"][0]["domain"] == "beta.dev"  # ranked by the skill now, not by the CV
+    assert {c["domain"]: c["uses"] for c in data["companies"]} == {"beta.dev": ["Python"], "acme.io": [], "gamma.in": []}
+
+    assert client.get("/api/companies", params={"skills": "python,cobol"}).status_code == 422
+    assert "uses" not in client.get("/api/companies").json()["companies"][0]  # no skills: plain CV ranking
+
+
+def test_a_tech_stack_tag_needs_the_whole_name():
+    from job_scout.skills import uses
+    stack = {"tech_stack": [{"value": "JavaScript"}, {"value": "C#"}, {"value": "Node.js"}, {"value": "AWS Lambda"}]}
+    assert uses(stack, ["java", "cpp", "javascript", "node", "cloud"]) == ["JavaScript", "Node.js", "Cloud (AWS, Azure, GCP)"]
+    assert uses(None, ["python"]) == []
+
+
+def test_next_up_skips_approved_and_ranks_by_fit(client):
+    conn = db.connect()
+    conn.execute("UPDATE drafts SET status = 'approved' WHERE domain = 'acme.io'")
+    conn.commit()
+    conn.close()
+    assert [c["domain"] for c in client.get("/api/next-up").json()] == ["beta.dev"]  # Acme approved, Gamma unscored
+
+
+def test_the_skills_list_only_offers_what_saved_companies_mention(client):
+    # Only Acme has any text ("Builds data tools"); Beta and Gamma have none, so nothing else is offered.
+    assert client.get("/api/skills").json() == [{"slug": "data", "label": "Data & analytics", "count": 1}]
+
+
+def test_short_names_count_in_a_tech_stack_but_not_in_a_sentence():
+    from job_scout.skills import mentions
+    assert mentions({"tech_stack": [{"value": "Go"}]}, "", "go")
+    assert not mentions(None, "We help brands go to market", "go")
+    assert mentions(None, "Python and Django consulting", "python")

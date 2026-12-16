@@ -71,7 +71,21 @@ Node runs on Windows (WSL has no Node). First page load ~10 s (MiniLM loads for 
   "No draft yet" card has an "About <company>" block (search description, 2 products, website link).
 - Third round: `/` shows only the card for the picked industry + city (`components/SavedCard.tsx`, rendered by
   `SearchSentence`), or a dashed "not searched yet" card. The "Show companies" button is gone (the card opens it).
-- Next (proposed as its own session): a "What I want to do" skills filter on `/companies` (Python, Java, Web, AI).
+- Fourth round: **Skills multi-select** on `/` (`components/SkillsPicker.tsx`, hand-built disclosure + checkboxes;
+  12 skills in `job_scout/skills.py`, served by `GET /api/skills`). Picks go in the URL (`&skills=python,react`) and
+  through the card to `/companies`, which ranks by them: `GET /api/companies?skills=…` = mean MiniLM similarity
+  (company text = description/what-they-do + products + tech stack, vectors cached like `fit_scores`, shared
+  `_data_key`) + 0.05 per skill a researched tech-stack fact names ("Uses Python" tag, whole-word match). Unknown
+  skill = 422. No skills = CV ranking as before. **Search page:** "Next up" card (`GET /api/next-up`, top 3 by CV fit,
+  not approved/unusable, streamed in with Suspense) + "How it works" strip. `nice()` moved to `ui.tsx` (server-safe);
+  avatar tints no longer use stamp violet. 54 tests pass. Checked at 1280 and 375 px. No LLM calls, no new searches.
+- Fifth round (her voice notes): skills list now comes from the data: a 22-skill catalog in `skills.py`, but
+  `/api/skills` returns only those the saved companies mention, with counts (19 today; Java, TypeScript, C/C++ have
+  none). Industry ideas: software, edtech, fintech, AI. "Search the web" is a solid primary button, the 4th grid
+  item (under Industry on wide screens, after the pickers on phones). Look: airmail stripe at the top (`.airmail`),
+  paper grain on `html`, letterhead hairline under the logo. 56 tests pass. Checked at 1280 and 375 px.
+- Known rough edges: unresearched matches are guesses (said on the page); "Site not usable" companies still get a
+  skill score (from the search's one-liner), unlike CV fit; the companies heading shows the city in lowercase.
 - The Impeccable skill (pbakaus/impeccable) is installed globally at her request; NOT used yet. Note: its audit and
   critique reports may upload to impeccable.style unless opted out, it downloads an engine binary, and `hooks on`
   edits Claude settings. Tell her before the first run.

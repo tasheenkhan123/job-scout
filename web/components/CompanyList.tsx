@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronRight, Search } from "lucide-react";
+import { ChevronRight, Code, Search } from "lucide-react";
 import { useState } from "react";
 import type { CompanyRow, Stage } from "@/lib/api";
-import { Avatar, FitBar, StagePill, sizeLabel } from "./ui";
+import { Avatar, FitBar, Pill, StagePill, sizeLabel } from "./ui";
 
 const TABS: { id: string; label: string; stages: Stage[] | null }[] = [
   { id: "all", label: "All", stages: null },
@@ -14,8 +14,9 @@ const TABS: { id: string; label: string; stages: Stage[] | null }[] = [
   { id: "approved", label: "Approved", stages: ["approved"] },
 ];
 
-/** The ranked list. A client component because the tabs and the filter box react instantly, with no request. */
-export function CompanyList({ companies }: { companies: CompanyRow[] }) {
+/** The ranked list. A client component because the tabs and the filter box react instantly, with no request.
+ *  bySkills: ranked by the picked skills (skill_fit) instead of the CV (fit). */
+export function CompanyList({ companies, bySkills = false }: { companies: CompanyRow[]; bySkills?: boolean }) {
   const [tab, setTab] = useState("all");
   const [filter, setFilter] = useState("");
   const f = filter.trim().toLowerCase();
@@ -72,13 +73,19 @@ export function CompanyList({ companies }: { companies: CompanyRow[] }) {
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="truncate font-bold">{c.name}</span>
                   <StagePill stage={c.stage} />
+                  {/* A tag only when a researched tech-stack fact names the skill: a fact, never the guess. */}
+                  {c.uses?.map((u) => (
+                    <Pill key={u} tone="sky" icon={Code}>
+                      Uses {u}
+                    </Pill>
+                  ))}
                 </span>
                 <span className="mt-0.5 block truncate text-sm text-pencil">
                   {c.description || c.domain}
                   {sizeLabel(c.size) && <span className="hidden sm:inline"> · {sizeLabel(c.size)}</span>}
                 </span>
               </span>
-              <FitBar fit={c.fit} matched={c.matched} />
+              {bySkills ? <FitBar fit={c.skill_fit ?? null} matched={c.skill_matched} /> : <FitBar fit={c.fit} matched={c.matched} />}
               <ChevronRight size={18} aria-hidden className="hidden shrink-0 text-rule transition-colors group-hover:text-ink sm:block" />
             </Link>
           </li>
@@ -89,10 +96,18 @@ export function CompanyList({ companies }: { companies: CompanyRow[] }) {
           </li>
         )}
       </ul>
-      <p className="mt-3 text-xs text-pencil">
-        Best match first. The match % compares what a company does with your CV (worked out free on your laptop); 75% and
-        up is a strong match. Large companies are hidden.
-      </p>
+      {bySkills ? (
+        <p className="mt-3 text-xs text-pencil">
+          Best match with your skills first, worked out free on your laptop. For companies we haven’t researched yet, the
+          match is a rough guess from a one-line description. “Uses …” tags come only from a researched tech stack, with a
+          source. Large companies are hidden.
+        </p>
+      ) : (
+        <p className="mt-3 text-xs text-pencil">
+          Best match first. The match % compares what a company does with your CV (worked out free on your laptop); 75% and
+          up is a strong match. Large companies are hidden.
+        </p>
+      )}
     </section>
   );
 }

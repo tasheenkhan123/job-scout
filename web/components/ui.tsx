@@ -6,8 +6,7 @@ import type { Stage } from "@/lib/api";
 
 const TINTS = [
   "bg-verdigris-soft text-verdigris",
-  "bg-sky-soft text-sky",
-  "bg-stamp-soft text-stamp",
+  "bg-sky-soft text-sky", // no stamp violet here: violet means "approved" and nothing else
   "bg-amber-soft text-amber",
   "bg-clay-soft text-clay",
 ];
@@ -110,4 +109,15 @@ export function Trail({ steps }: { steps: { label: string; href?: string }[] }) 
   );
 }
 
-export const companiesHref = (city: string, industry: string) => `/companies?${new URLSearchParams({ city, industry })}`;
+/** /companies?city=bengaluru&industry=software&skills=python,react (skills left out when none are picked). */
+export const companiesHref = (city: string, industry: string, skills: string[] = []) =>
+  `/companies?${new URLSearchParams({ city, industry, ...(skills.length ? { skills: skills.join(",") } : {}) })}`;
+
+// Plain helpers live here, not in a "use client" file, so server components can call them too.
+/** "ai" -> "AI", "new delhi" -> "New Delhi": 2-letter words are acronyms, the rest get a capital first letter. */
+export function nice(x: string) {
+  return x
+    .split(" ")
+    .map((w) => (w.length <= 2 ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1)))
+    .join(" ");
+}

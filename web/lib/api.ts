@@ -13,12 +13,22 @@ export type CompanyRow = {
   matched: string;
   stage: Stage;
   facts: number;
+  researched: boolean;
+  // Only when skills were picked (?skills=python,react):
+  skill_fit?: number | null; // embedding guess + a small bonus per skill a sourced tech-stack fact names
+  skill_matched?: string; // the picked skill it sits closest to
+  uses?: string[]; // skills a researched tech-stack fact names: a fact, not a guess
 };
+
+export type Skill = { slug: string; label: string; count?: number }; // count: saved companies that mention it
+
+export type NextUp = { domain: string; name: string; city: string; industry: string; fit: number; stage: Stage };
 
 export type CompanyList = {
   city: string;
   industry: string;
   companies: CompanyRow[];
+  skills: Skill[];
   counts: { found: number; researched: number; drafted: number; approved: number };
 };
 

@@ -3,8 +3,9 @@ import { ArrowRight, BadgeCheck, Building2, FileSearch, Mail, type LucideIcon } 
 import { companiesHref } from "./ui";
 import { type SavedSearch } from "@/lib/api";
 
-/** One saved search (e.g. edtech in Bengaluru) with how far it got. The whole card opens its company list. */
-export function SavedCard({ s, label }: { s: SavedSearch; label: string }) {
+/** One saved search (e.g. edtech in Bengaluru) with how far it got. The whole card opens its company list,
+ *  ranked by the picked skills when there are any. */
+export function SavedCard({ s, label, skills = [] }: { s: SavedSearch; label: string; skills?: string[] }) {
   const stats: [string, number, LucideIcon, string][] = [
     ["Found", s.found, Building2, "text-pencil"],
     ["Researched", s.researched, FileSearch, "text-sky"],
@@ -13,7 +14,7 @@ export function SavedCard({ s, label }: { s: SavedSearch; label: string }) {
   ];
   return (
     <Link
-      href={companiesHref(s.city, s.industry)}
+      href={companiesHref(s.city, s.industry, skills)}
       className="group block rounded-xl border border-rule bg-sheet p-5 transition-colors hover:border-verdigris"
     >
       <div className="flex items-baseline justify-between gap-3">
@@ -24,6 +25,7 @@ export function SavedCard({ s, label }: { s: SavedSearch; label: string }) {
       </div>
       <p className="text-xs text-pencil">
         Last searched {new Date(s.last_seen).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
+        {skills.length > 0 && <> · opens ranked by your {skills.length === 1 ? "skill" : `${skills.length} skills`}</>}
       </p>
       <dl className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {stats.map(([name, n, Icon, color]) => (

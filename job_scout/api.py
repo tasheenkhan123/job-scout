@@ -42,6 +42,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel
 
 from job_scout import db, llm
+from job_scout import skills as skillsmod
 from job_scout.companies import settings
 from job_scout.companies.finder import find_companies
 from job_scout.drafts import cv as cvmod
@@ -93,14 +94,20 @@ _fits: dict = {"key": None, "scores": {}}
 _fits_lock = threading.Lock()  # two requests arriving together compute it once, not twice
 
 
+def _data_key(conn) -> tuple:
+    """Changes whenever the company data changes: a company is researched or a search adds companies.
+    Both embedding caches (CV fit, skills) are thrown away when it changes."""
+    p = conn.execute("SELECT COUNT(*) n, MAX(researched_at) t FROM profiles").fetchone()
+    c = conn.execute("SELECT COUNT(*) n, MAX(last_seen) t FROM companies").fetchone()
+    return (p["n"], p["t"], c["n"], c["t"])
+
+
 def fit_scores(conn) -> dict[str, tuple[float, str]]:
     """{domain: (score, matched strength)}. Ranking embeds every company (~10 s the first time, while
     the MiniLM model loads), so it is cached. The key changes whenever something that changes the
     scores changes: a company is researched, a search adds companies, or the CV is re-parsed."""
-    p = conn.execute("SELECT COUNT(*) n, MAX(researched_at) t FROM profiles").fetchone()
-    c = conn.execute("SELECT COUNT(*) n, MAX(last_seen) t FROM companies").fetchone()
     cv_time = cvmod.CV_JSON.stat().st_mtime if cvmod.CV_JSON.exists() else 0
-    key = (p["n"], p["t"], c["n"], c["t"], cv_time)
+    key = (*_data_key(conn), cv_time)
     with _fits_lock:
         if _fits["key"] != key:
             try:
@@ -124,13 +131,26 @@ def _stage(profile_row, draft_status) -> str:
 
 
 # ---------- Companies ------------------------------------------------------------------------
+@app.get("/api/skills")
+def list_skills(conn=Depends(get_conn)):
+    """The skills you can pick on the Search screen: the ones your saved companies mention, with a count.
+    Kept here, not in the web app, because the ranking needs each skill's sentence: one list, never two."""
+    return skillsmod.available(conn, _data_key(conn))
+
+
 @app.get("/api/companies")
-def list_companies(city: str = "bengaluru", industry: str = "software", conn=Depends(get_conn)):
+def list_companies(city: str = "bengaluru", industry: str = "software", skills: str = "", conn=Depends(get_conn)):
+    """With ?skills=python,react the list is ranked by those skills instead of by your CV."""
     city, industry = city.strip().lower(), industry.strip().lower()
+    try:
+        picked = skillsmod.parse(skills)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
     rows = db.list_companies(conn, city, industry, exclude_sizes=settings.load()["filter"]["drop_sizes"])
     profiles = {r["domain"]: r for r in conn.execute("SELECT domain, site_ok, facts_kept, profile_json FROM profiles")}
     drafts = {r["domain"]: r["status"] for r in conn.execute("SELECT domain, status FROM drafts")}
     fits = fit_scores(conn) if rows else {}
+    by_skill = skillsmod.scores(conn, picked, _data_key(conn)) if rows and picked else {}
 
     companies = []
     for r in rows:
@@ -141,11 +161,21 @@ def list_companies(city: str = "bengaluru", industry: str = "software", conn=Dep
             "domain": r["domain"], "name": r["name"], "website": r["website"], "size": r["size"] or "unknown",
             "description": what or r["description"] or "", "fit": fit[0] if fit else None, "matched": fit[1] if fit else "",
             "stage": _stage(prof, drafts.get(r["domain"])), "facts": prof["facts_kept"] if prof else 0,
+            "researched": bool(prof and prof["site_ok"]),
         })
-    companies.sort(key=lambda c: (c["fit"] is None, -(c["fit"] or 0)))  # best fit first, unscored last
+        if picked:
+            s = by_skill.get(r["domain"])
+            profile = json.loads(prof["profile_json"]) if prof and prof["site_ok"] and prof["profile_json"] else None
+            named = skillsmod.uses(profile, picked)
+            # HYBRID ranking: the embedding guess, plus a small bonus per skill a sourced tech-stack fact names.
+            companies[-1].update(skill_fit=round(s[0] + 0.05 * len(named), 2) if s else None,
+                                 skill_matched=s[1] if s else "", uses=named)
+    score = "skill_fit" if picked else "fit"
+    companies.sort(key=lambda c: (c[score] is None, -(c[score] or 0)))  # best first, unscored last
     stages = [c["stage"] for c in companies]
     return {
         "city": city, "industry": industry, "companies": companies,
+        "skills": [{"slug": s, "label": skillsmod.SKILLS[s].label} for s in picked],
         "counts": {"found": len(companies),
                    "researched": sum(s in ("researched", "drafted", "approved") for s in stages),
                    "drafted": sum(s in ("drafted", "approved") for s in stages),
@@ -170,6 +200,23 @@ def saved_searches(conn=Depends(get_conn)):
                     "drafted": sum(s in ("drafted", "approved") for s in stages),
                     "approved": stages.count("approved")})
     return out
+
+
+@app.get("/api/next-up")
+def next_up(limit: int = 3, conn=Depends(get_conn)):
+    """The best few companies to act on next, across every saved search: highest CV match, not approved yet,
+    and not a company whose website turned out not to be theirs. For the Search screen's "Next up" card."""
+    drop = settings.load()["filter"]["drop_sizes"]
+    profiles = {r["domain"]: r for r in conn.execute("SELECT domain, site_ok FROM profiles")}
+    drafts = {r["domain"]: r["status"] for r in conn.execute("SELECT domain, status FROM drafts")}
+    fits = fit_scores(conn)
+    picks = []
+    for r in conn.execute("SELECT domain, name, city, industry, size FROM companies"):
+        stage, fit = _stage(profiles.get(r["domain"]), drafts.get(r["domain"])), fits.get(r["domain"])
+        if fit and (r["size"] or "unknown") not in drop and stage not in ("approved", "unusable"):
+            picks.append({"domain": r["domain"], "name": r["name"], "city": r["city"], "industry": r["industry"],
+                          "fit": fit[0], "stage": stage})
+    return sorted(picks, key=lambda c: -c["fit"])[:max(1, min(limit, 10))]
 
 
 @app.get("/api/companies/{domain}")
