@@ -128,6 +128,7 @@ def test_generate_runs_as_a_background_job_and_reports_its_log(client, monkeypat
     assert resp.status_code == 202  # accepted: the work happens after the response
     job = wait_for(client, resp.json()["id"])
     assert job["state"] == "done" and job["log"] == ["  attempt 1: 1/1 checks passed"]
+    assert len(job["times"]) == 1 and job["times"][0] >= 0  # one timestamp per log line, for timing stages
     assert set(job["cost"]) == {"seconds", "calls", "tokens_in", "tokens_out"}
     assert client.get("/api/drafts/acme.io").json()["draft"]["subject"] == "New subject"
 

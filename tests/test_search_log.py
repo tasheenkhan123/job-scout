@@ -15,16 +15,12 @@ from job_scout.companies.sources import osm
 from job_scout.companies.sources.base import SourceError
 
 # The same patterns web/components/SearchProgress.tsx looks for. If a log line changes, change both.
+# (Since 16 Dec the page shows 3 plain steps, so it no longer reads the per-source lines.)
 PAGE_PATTERNS = [
-    r"^Asking osm\.\.\.",
-    r"^Asking llm\.\.\.",
-    r"\[osm\] (\d+) compan",
-    r"\[llm\] (\d+) compan",
     r"(\d+) found -> (\d+) after dedupe",
     r"^Checking (\d+) websites",
     r"^-> (\d+) load \((\d+) dead",
     r"^Estimating company sizes",
-    r"^-> (\d+) small/mid/unknown, (\d+) large",
 ]
 
 
@@ -94,3 +90,20 @@ def test_busy_map_servers_with_no_saved_answer_still_fail(tmp_path, monkeypatch)
     monkeypatch.setattr(source, "_overpass_live", lambda q: (_ for _ in ()).throw(SourceError("busy")))
     with pytest.raises(SourceError):
         source._overpass("another query")
+
+
+def test_a_dropped_connection_while_sizing_keeps_the_companies(monkeypatch):
+    """Bug from her real search (16 Dec): the Wi-Fi dropped during the LAST step (size estimate), the
+    openai library raised APIConnectionError, nothing caught it, and the whole search failed unsaved after
+    11 minutes. Sizing is optional, so a network error now just leaves the size "unknown"."""
+    import httpx
+    import openai
+
+    from job_scout.companies import size_filter
+
+    def offline(*args, **kwargs):
+        raise openai.APIConnectionError(request=httpx.Request("POST", "http://llm.invalid/v1/chat/completions"))
+
+    monkeypatch.setattr(size_filter.llm, "ask_json", offline)
+    sized = size_filter.estimate_sizes([company("a.com", "osm"), company("b.com", "llm")])
+    assert [(c.domain, c.size) for c in sized] == [("a.com", "unknown"), ("b.com", "unknown")]

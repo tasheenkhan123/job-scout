@@ -315,6 +315,9 @@ class Job:
     target: str  # the domain, or "city/industry" for a search
     state: str = "queued"  # queued -> running -> done | error
     log: list[str] = field(default_factory=list)
+    # Seconds after `started` at which each log line arrived (same order as `log`). For timing the stages when
+    # something feels slow ("where did the 11 minutes go?"); the page never shows it.
+    times: list[float] = field(default_factory=list)
     error: str | None = None
     result: dict | None = None
     cost: dict | None = None  # seconds, LLM calls, tokens in / out (like the Streamlit pages show)
@@ -325,12 +328,14 @@ class Job:
 class _LineLog(io.TextIOBase):
     """A fake stdout that appends each printed line to a job's log, so the page sees it while it runs."""
 
-    def __init__(self, lines: list[str]):
-        self.lines, self.part = lines, ""
+    def __init__(self, add):
+        self.add, self.part = add, ""
 
     def write(self, s: str) -> int:
         *done, self.part = (self.part + s).split("\n")
-        self.lines.extend(line for line in done if line.strip())
+        for line in done:
+            if line.strip():
+                self.add(line)
         return len(s)
 
 
@@ -348,10 +353,18 @@ def _run(job: Job, fn) -> None:
     before = (llm.usage.calls, llm.usage.prompt_tokens, llm.usage.completion_tokens)
     t0 = time.monotonic()
     conn = db.connect()  # created and used in this worker thread only
-    out = _LineLog(job.log)
+
+    lock = threading.Lock()  # the search's two source threads both log: keep each line next to its time
+
+    def add(line: str) -> None:
+        with lock:
+            job.times.append(round(time.monotonic() - t0, 1))
+            job.log.append(line)
+
+    out = _LineLog(add)
     try:
         with contextlib.redirect_stdout(out):  # research_one prints its progress (built for the CLI)
-            job.result = fn(conn, job.log.append)
+            job.result = fn(conn, add)
         job.state = "done"
     except Exception as e:  # noqa: BLE001 (any failure is shown on the page, like the Streamlit error box)
         job.error, job.state = f"{type(e).__name__}: {e}", "error"

@@ -1,20 +1,24 @@
 "use client";
 
-import { CheckCircle2, Circle, CircleAlert, CircleMinus, LoaderCircle } from "lucide-react";
+import { CheckCircle2, Circle, LoaderCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { type Job } from "@/lib/api";
+import { nice } from "./ui";
 
 /**
- * A web search, shown as a checklist that ticks itself off, plus a running clock.
+ * A web search, shown as 3 plain steps that tick themselves off, a thin bar and a running clock.
  * Why not a spinner: a search takes minutes, and a spinner looks the same at second 5 and at minute 5,
  * so you can't tell "working" from "stuck". Named steps + a clock show it is moving.
  *
+ * Only what YOU care about: finding companies, checking they are real, saving them. How it finds them (map
+ * servers, AI calls, retries, duplicates) stays in the job log for debugging, never on the page.
+ *
  * The steps are read from the job's log: the lines job_scout/companies/finder.py prints at each stage.
  * (tests/test_search_log.py pins those lines, so rewording one there fails a test instead of silently
- * freezing a step here.)
+ * freezing a step here.) This file is the ONE place that maps the internal stages to the friendly ones.
  */
 
-type Status = "pending" | "running" | "done" | "skipped" | "failed";
+type Status = "pending" | "running" | "done";
 type Step = { label: string; status: Status; detail?: string };
 
 /** The last log line matching `re`, as its match (so we can read the numbers in it). */
@@ -26,56 +30,47 @@ function last(log: string[], re: RegExp) {
   return null;
 }
 
-/** Turn the log into the 6 steps. Pure function: same log in, same steps out (easy to reason about). */
+/** How the website check went: "-> 21 load (86 dead: …)" -> { live: 21, dead: 86 }. */
+export function siteCheck(log: string[]) {
+  const m = last(log, /^-> (\d+) load \((\d+) dead/);
+  return m ? { live: Number(m[1]), dead: Number(m[2]) } : null;
+}
+
+/** Most sites "dead" at once is almost never the sites: it's the connection. Real searches lose ~5%. */
+export function looksLikeSlowNetwork(log: string[]) {
+  const c = siteCheck(log);
+  return !!c && c.live + c.dead >= 20 && c.dead > c.live;
+}
+
+/** Internal stages -> 3 friendly steps. Pure function: same log in, same steps out (easy to reason about). */
 export function searchSteps(job: Job): Step[] {
   const log = job.log;
-  const ended = job.state === "done" || job.state === "error";
-  const status = (started: boolean, done: boolean, skipped = false): Status =>
-    skipped ? "skipped" : done || job.state === "done" ? "done" : !started ? "pending" : job.state === "error" ? "failed" : "running";
-
-  // The two sources run at the same time, so both can be "running" together.
-  const source = (key: string, label: string, unit: string, busy: string): Step => {
-    const started = !!last(log, new RegExp(`^Asking ${key}\\.\\.\\.`));
-    const got = last(log, new RegExp(`\\[${key}\\] (\\d+) compan`));
-    const skipped = !!last(log, new RegExp(`\\[${key}\\] skipped`));
-    const retrying = !!last(log, new RegExp(`\\[${key}\\] .*retrying`));
-    const cached = !!last(log, new RegExp(`\\[${key}\\] using cached`));
-    return {
-      label,
-      status: status(started, !!got, skipped),
-      detail: got ? `${got[1]} ${unit}` : skipped ? "servers busy, skipped" : cached ? "using saved map data" : retrying ? busy : undefined,
-    };
-  };
-
-  const dedupe = last(log, /(\d+) found -> (\d+) after dedupe/);
-  const checking = last(log, /^Checking (\d+) websites/);
-  const live = last(log, /^-> (\d+) load \((\d+) dead/);
-  const sizing = !!last(log, /^Estimating company sizes/);
-  const sized = last(log, /^-> (\d+) small\/mid\/unknown, (\d+) large/);
+  const city = nice(job.target.split("/")[0] ?? "");
+  const found = last(log, /(\d+) found -> (\d+) after dedupe/); // both sources answered, duplicates removed
+  const checking = !!last(log, /^Checking (\d+) websites/);
+  const checked = siteCheck(log);
+  const saving = !!last(log, /^Estimating company sizes/); // the last stage: sizes, then the save
+  const done = job.state === "done";
   const r = (job.result ?? {}) as { new?: number };
 
+  // Each step runs from "its start line" until "the next step's start line".
+  const at = (started: boolean, finished: boolean): Status => (done || finished ? "done" : started ? "running" : "pending");
+
   return [
-    source("osm", "Looking up offices on OpenStreetMap", "with a website", "map server busy, trying another…"),
-    source("llm", "Asking the AI for company ideas", "ideas", "asking again…"),
     {
-      label: "Removing duplicates",
-      status: status(!!dedupe, !!dedupe),
-      detail: dedupe ? `${dedupe[1]} → ${dedupe[2]} unique` : undefined,
+      label: `Looking for companies in ${city}`,
+      status: at(true, !!found),
+      detail: found ? `${found[2]} found` : undefined,
     },
     {
-      label: "Checking each website loads",
-      status: status(!!checking, !!live),
-      detail: live ? `${live[1]} load, ${live[2]} dead` : checking ? `${checking[1]} sites` : undefined,
+      label: "Checking their websites",
+      status: at(checking, !!checked),
+      detail: checked ? `${checked.live} are online` : undefined,
     },
     {
-      label: "Estimating company sizes",
-      status: status(sizing, !!sized),
-      detail: sized ? `${sized[1]} small or mid, ${sized[2]} large` : undefined,
-    },
-    {
-      label: "Saving to your list",
-      status: ended && job.state === "done" ? "done" : status(!!sized, false),
-      detail: job.state === "done" && r.new !== undefined ? `${r.new} new` : undefined,
+      label: "Saving them to your list",
+      status: at(saving, false),
+      detail: done && r.new !== undefined ? `${r.new} new` : undefined,
     },
   ];
 }
@@ -90,10 +85,8 @@ const ICON: Record<Status, React.ReactNode> = {
   pending: <Circle size={16} className="text-rule" aria-hidden />,
   running: <LoaderCircle size={16} className="animate-spin text-verdigris" aria-hidden />,
   done: <CheckCircle2 size={16} className="text-verdigris" aria-hidden />,
-  skipped: <CircleMinus size={16} className="text-pencil" aria-hidden />,
-  failed: <CircleAlert size={16} className="text-amber" aria-hidden />,
 };
-const SAY: Record<Status, string> = { pending: "to do", running: "now", done: "done", skipped: "skipped", failed: "stopped" };
+const SAY: Record<Status, string> = { pending: "to do", running: "now", done: "done" };
 
 export function SearchProgress({ job }: { job: Job }) {
   // A clock that re-renders once a second. The start time comes from the server (job.started), so a
@@ -107,16 +100,30 @@ export function SearchProgress({ job }: { job: Job }) {
   const steps = searchSteps(job);
   const current = steps.find((s) => s.status === "running");
   const queued = job.state === "queued";
+  // The bar: each finished step fills a third, the running one half of its third. Honest enough: we don't
+  // know how long a step will take, so it moves only when a step really changes (no fake creeping).
+  const doneCount = steps.filter((s) => s.status === "done").length;
+  const filled = queued ? 0 : (doneCount + (current ? 0.5 : 0)) / steps.length;
 
   return (
     <div className="mt-3 max-w-xl rounded-xl border border-rule bg-sheet p-4 shadow-card">
       <div className="flex items-baseline justify-between gap-3">
-        <p className="text-sm font-semibold">{queued ? "Waiting for the job before it to finish…" : "Searching the web for companies"}</p>
+        <p className="text-sm font-semibold">{queued ? "Waiting for another task to finish…" : "Searching the web"}</p>
         {!queued && (
           <span className="font-mono text-sm tabular-nums text-pencil" aria-label="time so far">
             {clock(now - (job.started ?? job.created))}
           </span>
         )}
+      </div>
+      <div
+        className="mt-3 h-1.5 overflow-hidden rounded-full bg-paper"
+        role="progressbar"
+        aria-label="Search progress"
+        aria-valuemin={0}
+        aria-valuemax={steps.length}
+        aria-valuenow={doneCount}
+      >
+        <div className="h-full rounded-full bg-verdigris transition-[width] duration-700 ease-out" style={{ width: `${filled * 100}%` }} />
       </div>
       {/* Screen readers hear only the step that changes, not the whole list every second. */}
       <p className="sr-only" aria-live="polite">
@@ -134,7 +141,7 @@ export function SearchProgress({ job }: { job: Job }) {
           </li>
         ))}
       </ol>
-      <p className="mt-3 text-xs text-pencil">You can keep using the app. This keeps going in the background.</p>
+      <p className="mt-3 text-xs text-pencil">Usually 2 to 4 minutes. You can keep using the app meanwhile.</p>
     </div>
   );
 }

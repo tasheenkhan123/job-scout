@@ -4,6 +4,7 @@ The LLM gives a NUMBER (estimated employees); our code turns it into small/mid/l
 using thresholds from sources.toml. So the cutoff is our decision, not the model's.
 """
 
+import openai
 from pydantic import BaseModel, ValidationError
 
 from job_scout import llm
@@ -65,8 +66,10 @@ def estimate_sizes(companies: list[Company]) -> list[Company]:
             reply = SizeReply.model_validate(llm.ask_json(PROMPT.format(lines=lines), max_tokens=8000))
             # Normalise the keys too: the model may write "www.Foo.com" for "foo.com".
             estimates = {domain_of(k) or k: _to_int(v) for k, v in reply.employees.items()}
-        except (ValidationError, ValueError, RuntimeError) as e:
+        except (ValidationError, ValueError, RuntimeError, openai.APIError) as e:
             # If sizing fails we keep everyone as "unknown" rather than losing the whole batch.
+            # openai.APIError covers a dropped connection: before, that one error crashed the whole search
+            # AFTER the sources and site checks were done, so 11 minutes of work were thrown away unsaved.
             print(f"  [size] estimate failed for a batch ({type(e).__name__}); marking as unknown")
             estimates = {}
         for c in batch:

@@ -114,6 +114,14 @@ Node runs on Windows (WSL has no Node). First page load ~10 s (MiniLM loads for 
   layout.tsx); headline back to plain grotesk bold, NO highlighted/coloured words (she dislikes highlighting).
   Tagline kept. Not yet browser-checked at 1280/375. Next: 5 background options (she finds the grey + grain "AI-looking").
 - Eighth round: background is the "squared notebook" (her pick of 5): white `html` with 22 px pale-blue squares (new token `grid` #E6EDF4, two linear-gradients in globals.css); grain removed. `paper` grey kept for hover rows/chips. Wavy postmark lines (`Cancellation`) removed from `SavedCard`. Checked at 1280 and 375 px; tsc clean.
+- Ninth round (search check): her last search had failed after 11.5 min (internet dropped; the size step didn't catch
+  `APIConnectionError`, so nothing was saved). Fixes: size errors -> "unknown"; city-lookup errors -> OSM skipped;
+  separate 10 s connect timeouts (`osm.CONNECT_TIMEOUT`, LLM `httpx.Timeout(60, connect=10)`, answer limit 120 -> 60 s).
+  Measured: dead LLM attempt 120 s -> 10 s (`scripts/time_dead_network.py`); map step with overpass-api.de down
+  385 s -> 58 s. One real search (before the timeout fix): 439 s, 10 new. Jobs now carry `times` (seconds per log
+  line, debug only). Progress card = 3 plain steps + bar + clock (`searchSteps` in `SearchProgress.tsx` is the one
+  mapping); search errors in plain words; "internet may be slow" hint when most sites don't answer. 61 tests pass.
+  Not seen: the running card at 375 px (done line checked; a second search would spend LLM calls).
 - Known rough edges: unresearched matches are guesses (said on the page); "Site not usable" companies still get a
   skill score (from the search's one-liner), unlike CV fit; the companies heading shows the city in lowercase.
 - The Impeccable skill (pbakaus/impeccable) is installed globally at her request; NOT used yet. Note: its audit and

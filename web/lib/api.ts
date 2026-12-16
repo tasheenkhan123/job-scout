@@ -103,6 +103,7 @@ export type Job = {
   target: string;
   state: "queued" | "running" | "done" | "error";
   log: string[];
+  times: number[]; // seconds after start, one per log line (for timing stages; not shown)
   error: string | null;
   result: Record<string, unknown> | null;
   cost: { seconds: number; calls: number; tokens_in: number; tokens_out: number } | null;

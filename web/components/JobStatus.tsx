@@ -1,7 +1,7 @@
 "use client";
 
 import { type Job } from "@/lib/api";
-import { SearchProgress, clock } from "./SearchProgress";
+import { SearchProgress, clock, looksLikeSlowNetwork } from "./SearchProgress";
 
 // Plain words only. The step-by-step log and token counts still exist (GET /api/jobs, and the API's
 // console) for debugging, but the person using the app only needs "what's happening" and "how long".
@@ -34,7 +34,7 @@ export function JobStatus({ job, startError }: { job: Job | null; startError?: s
       {job.state === "queued" && "Waiting for the job before it to finish…"}
       {job.state === "running" && VERB[job.kind]}
       {job.state === "done" && (job.kind === "search" ? searchResult(job) : DONE[job.kind])}
-      {job.state === "error" && `Something went wrong: ${job.error}`}
+      {job.state === "error" && (job.kind === "search" ? searchFailed(job) : `Something went wrong: ${job.error}`)}
     </p>
   );
 }
@@ -46,5 +46,14 @@ function searchResult(job: Job) {
   const n = r.new ?? 0;
   const known = r.updated ?? 0;
   const took = job.cost ? ` in ${clock(job.cost.seconds)}` : "";
-  return `Search finished${took}: ${n} new ${n === 1 ? "company" : "companies"}${known ? ` (${known} already in your list)` : ""}`;
+  const slow = looksLikeSlowNetwork(job.log) ? ". Many websites didn't answer, so the internet may be slow: try again later for more" : "";
+  return `Search finished${took}: ${n} new ${n === 1 ? "company" : "companies"}${known ? ` (${known} already in your list)` : ""}${slow}`;
+}
+
+/** No "APIConnectionError: …" on the page: say what happened and what to do. (The raw error stays in the job.) */
+function searchFailed(job: Job) {
+  const net = /connect|timeout|network/i.test(job.error ?? "");
+  return net
+    ? "The search stopped: the internet connection dropped. Check it and try again."
+    : "The search stopped before it finished. Try again in a minute.";
 }

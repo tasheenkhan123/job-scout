@@ -24,6 +24,12 @@ from job_scout.companies.sources.base import SourceError
 # OSM turns a relation id into an "area id" by adding this number (an Overpass convention).
 AREA_ID_OFFSET = 3_600_000_000
 
+# (connect, read) timeouts. CONNECTING takes under a second when a server is up, so 10 s without a connection
+# means "down, try the next mirror". The ANSWER may take ~40 s (timeout_seconds in sources.toml). One number
+# for both made a down server cost 90 s per address before we moved on (measured 16 Dec: overpass-api.de
+# took no connections while the two other mirrors answered in ~1 s).
+CONNECT_TIMEOUT = 10
+
 # Cached Overpass answers live next to the database (data/ is gitignored).
 CACHE_DIR = Path(config.DB_PATH).parent / "cache"
 
@@ -47,13 +53,18 @@ class OsmSource:
     # --- steps -------------------------------------------------------------------------
 
     def _city_area_id(self, city: str) -> int:
-        resp = requests.get(
-            self.cfg["nominatim_url"],
-            params={"q": city, "format": "json", "limit": 5},
-            headers=self.headers,
-            timeout=30,
-        )
-        resp.raise_for_status()
+        try:
+            resp = requests.get(
+                self.cfg["nominatim_url"],
+                params={"q": city, "format": "json", "limit": 5},
+                headers=self.headers,
+                timeout=(CONNECT_TIMEOUT, 30),
+            )
+            resp.raise_for_status()
+        except requests.RequestException as e:
+            # As a SourceError, the finder skips OSM and keeps the other sources. Before (16 Dec) a network
+            # error here was not caught and crashed the whole search.
+            raise SourceError(f"city lookup failed ({type(e).__name__})") from e
         # A city is a boundary *relation* (an outline); skip points like a bus stop called "Bengaluru".
         for place in resp.json():
             if place.get("osm_type") == "relation":
@@ -103,7 +114,7 @@ class OsmSource:
             url = endpoints[attempt % len(endpoints)]  # rotate through the mirrors
             try:
                 resp = requests.post(
-                    url, data={"data": query}, headers=self.headers, timeout=self.cfg["timeout_seconds"]
+                    url, data={"data": query}, headers=self.headers, timeout=(CONNECT_TIMEOUT, self.cfg["timeout_seconds"])
                 )
                 resp.raise_for_status()
                 return resp.json()["elements"]

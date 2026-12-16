@@ -21,6 +21,7 @@ from collections import deque
 from dataclasses import dataclass
 from functools import lru_cache
 
+import httpx  # the HTTP library the openai client is built on (installed with it)
 import openai
 from openai import OpenAI
 
@@ -133,9 +134,15 @@ def _client() -> OpenAI:
     max_retries=0: the openai library silently retries twice by default. We do our own
     retries below, so we switch theirs off; otherwise each of our attempts could become
     three real requests.
+
+    Two timeouts, not one: CONNECTING should take well under a second, so 10 s without a connection means the
+    network is down; the ANSWER gets 60 s (Groq answers a 4,000-token reply in ~12 s, thinking included).
+    Before (one 120 s limit for both): a dropped Wi-Fi cost 120 s per attempt x 6 attempts before we knew
+    (measured: scripts/time_dead_network.py), and one stuck reply in a real search cost the full 120 s.
     """
     config.check_llm_settings()
-    return OpenAI(base_url=config.LLM_BASE_URL, api_key=config.LLM_API_KEY, max_retries=0, timeout=120)
+    timeout = httpx.Timeout(60, connect=10)
+    return OpenAI(base_url=config.LLM_BASE_URL, api_key=config.LLM_API_KEY, max_retries=0, timeout=timeout)
 
 
 def estimate_tokens(messages: list[dict], extra: dict | None = None) -> int:
