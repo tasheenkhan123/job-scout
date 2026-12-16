@@ -84,11 +84,13 @@ ON CONFLICT(domain) DO UPDATE SET
 """
 
 
-def connect(path: str | None = None) -> sqlite3.Connection:
+def connect(path: str | None = None, check_same_thread: bool = True) -> sqlite3.Connection:
+    """check_same_thread=False is for the API (Phase 5): FastAPI may open the connection in one
+    worker thread and use it in another. Still safe there: each request gets its OWN connection."""
     path = path or config.DB_PATH
     if path != ":memory:":
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path)
+    conn = sqlite3.connect(path, check_same_thread=check_same_thread)
     conn.row_factory = sqlite3.Row  # rows behave like dicts: row["name"]
     conn.executescript(SCHEMA)
     return conn

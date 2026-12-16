@@ -6,7 +6,8 @@ make it yours (use "I", real names, real numbers). **Bold** = the words an inter
 **30-second pitch:** "Job Scout is a Python tool I built to find and contact small software companies.
 You pick a city and an industry; it finds companies from OpenStreetMap and an LLM, removes duplicates and big
 firms, researches each company's website into a fact-checked profile, and drafts a personalised email that I
-review and send myself. It uses Groq's free LLM tier, SQLite, Chroma for search by meaning, and Streamlit."
+review and send myself. It uses Groq's free LLM tier, SQLite, Chroma for search by meaning, and a Next.js +
+TypeScript frontend over a small FastAPI API."
 
 ---
 
@@ -333,6 +334,58 @@ review and send myself. It uses Groq's free LLM tier, SQLite, Chroma for search 
 
 ---
 
+## Phase 5: Next.js frontend over a FastAPI API
+*(Not practised live yet: read each answer out loud.)*
+
+**Q1. Walk me through what happens when you click "Research this company".**
+> "The button is a **client component**. It sends `POST /api/companies/searce.com/research` to **its own origin**,
+> `localhost:3000`; a **Next.js rewrite** forwards it to FastAPI on `127.0.0.1:8000`. FastAPI checks the company exists,
+> puts a **job** on a one-worker queue and answers **202 Accepted** with a job id straight away. The page then polls
+> `GET /api/jobs/{id}` every second and shows the log as it grows. The worker runs the **same `research_one`** the CLI
+> uses, with its own SQLite connection. When the job is done, the page calls `router.refresh()`, the **server
+> component** re-fetches the dossier, and the new facts appear, with the cost line: '18 s, 1 LLM call, 4,035 tokens'."
+
+**Q2. Why background jobs and polling instead of just waiting for the response?**
+> "A draft takes **1 to 3 minutes** on the free tier. A request held open that long hits **proxy timeouts**, shows
+> nothing until the very end, and a refresh loses it. With **202 + a job id**, the request returns instantly and the
+> page can show **live progress**; a reloaded page even finds its running job again. I chose **polling** over
+> Server-Sent Events or WebSockets because it's one tiny request a second, works through any proxy, and is the least
+> code. Trade-off I'd fix at scale: jobs live **in memory**, so a restart forgets them; I'd move to a **queue** like
+> Celery or RQ with Redis, or a jobs table. I also run **one worker**: all jobs share one LLM budget of 8,000
+> tokens a minute, so parallel jobs would only slow each other down."
+
+**Q3. How does your frontend talk to the API? Did you have CORS problems?**
+> "No, on purpose. **CORS** is the browser rule that a page can't read responses from **another origin** (scheme, host,
+> port) unless that server allows it. The browser only ever calls `localhost:3000`, and a **Next.js rewrite proxies**
+> `/api/*` to FastAPI, so everything is **same-origin**. The other option was CORS headers on FastAPI with an
+> allow-list: it works, but it exposes the API to the browser directly and is one more thing to configure. Server
+> components skip the proxy and call FastAPI **server to server**."
+
+**Q4. What's the difference between a server component and a client component, and where did you use each?**
+> "A **server component** runs on the Next.js server: it can fetch data directly, sends finished HTML, and **ships no
+> JavaScript**. A **client component** (`'use client'`) runs in the browser and is needed for **state, effects and
+> event handlers**. My pages are server components: they read `city`, `industry` and the open company **from the URL**,
+> fetch from FastAPI and render, so there's no loading flash and the back button works. Only the interactive pieces
+> are client components: the search sentence, the list filter, the draft editor, and the hook that polls jobs."
+
+**Q5. How do you keep the human in the loop and stop bad state, if the frontend can't be trusted?**
+> "The **rules live in the API**, not only in the buttons. The status body is a Pydantic `Literal['draft',
+> 'approved']`, so 'sent' is a **422**: the API can't be asked to send. Drafting a company with no usable research is a
+> **409**. **Saving an edit** re-runs the free **code checks** on the new text, marks the LLM's verdicts **stale**, and
+> puts an approved draft back to draft, because the approval was for the old text. The UI also disables Approve until
+> edits are saved, but that's convenience; the API is the guard. And it only listens on **127.0.0.1**, since it has no
+> login."
+
+**Q6. How did you test the API without a real LLM or server?**
+> "FastAPI's **TestClient** calls the app **in-process**, so no socket opens and my conftest's network block still
+> holds. Each test gets a **temporary SQLite file** (I monkeypatch the DB path), and I **monkeypatch** the slow or paid
+> parts: ranking returns fixed scores, the drafter is a fake that saves a draft and logs one line. Then I assert
+> behaviour: best fit first with unscored companies last; foreign email domains flagged; an edit marks LLM checks stale
+> **once**, even after two saves; `POST` returns **202** and the polled job ends `done` with a cost; a **double click**
+> returns the same job; a failing job reports its error. **9 API tests**, 50 in total, about 6 seconds."
+
+---
+
 ## Before an interview: one-line answers to remember
 - **Idempotency:** run twice = run once (primary key + upsert).
 - **A format check is not a truth check** (Pydantic vs loading the website / grounding).
@@ -345,3 +398,7 @@ review and send myself. It uses Groq's free LLM tier, SQLite, Chroma for search 
 - **Retry temporary errors, never permanent ones** (timeout/429/5xx yes; 403/404/SSL no).
 - **Unit tests are offline:** fake the LLM and the network; a failing test has two suspects.
 - **Cost: rate limits, not money:** ~405k tokens = ~$0.15 paid, or 2-3 free days.
+- **Long work = 202 + job id + polling**, not a request held open for minutes.
+- **Proxy = same origin = no CORS.**
+- **Server components read, client components interact.**
+- **Rules live in the API, not just the buttons.**

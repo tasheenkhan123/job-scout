@@ -1,0 +1,49 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    @apply bg-paper text-ink antialiased;
+  }
+  body {
+    @apply font-sans text-base;
+  }
+  :focus-visible {
+    @apply outline outline-2 outline-offset-2 outline-verdigris;
+  }
+  ::selection {
+    @apply bg-verdigris-soft;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40;
+  }
+  .btn-primary {
+    @apply btn bg-verdigris text-white hover:bg-[#0A5551];
+  }
+  .btn-quiet {
+    @apply btn border border-rule bg-sheet text-ink hover:border-pencil;
+  }
+  .btn-stamp {
+    @apply btn bg-stamp text-white hover:bg-[#4A3080];
+  }
+  .link {
+    @apply text-verdigris underline decoration-verdigris/30 underline-offset-2 hover:decoration-verdigris;
+  }
+}
+
+/* The one orchestrated motion on the site: the postmark landing when she approves a draft. */
+@keyframes stamp-down {
+  0% { transform: scale(1.5) rotate(-2deg); opacity: 0; }
+  60% { transform: scale(0.96) rotate(-9deg); opacity: 1; }
+  100% { transform: scale(1) rotate(-8deg); opacity: 1; }
+}
+.stamp-land {
+  animation: stamp-down 380ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stamp-land { animation: none; }
+}

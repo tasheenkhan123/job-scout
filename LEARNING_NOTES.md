@@ -7,7 +7,8 @@ Job Scout is a Python tool I built for my own internship search. You pick a city
 and mid-sized companies (OpenStreetMap + an LLM, deduplicated by web domain, big firms filtered out), researches
 each company's website into a profile where **every fact has a source quote that code checks**, and drafts a
 personalised outreach email that an LLM judge checks and I review, edit and send myself. Stack: Groq's free
-`gpt-oss-120b` through the `openai` SDK, Pydantic, SQLite, Chroma with local embeddings, Streamlit, pytest.
+`gpt-oss-120b` through the `openai` SDK, Pydantic, SQLite, Chroma with local embeddings, pytest; the web app is
+Next.js + TypeScript + Tailwind over a small FastAPI JSON API (Streamlit kept as a fallback UI).
 Researching 50 companies + drafting 10 costs about $0.12-0.19 on a paid tier, or 2-3 days of the free tier.
 
 ## Key decisions
@@ -52,6 +53,14 @@ Researching 50 companies + drafting 10 costs about $0.12-0.19 on a paid tier, or
 | Daily quota (4) | Own `DailyLimit` error; a batch stops instead of marking the rest "failed" | The failure is the quota's, not the company's | Catch it like any other error (wrong data saved) |
 | UI polish (4) | Stay in Streamlit; custom light theme in `.streamlit/config.toml`; master-detail Find page (click a row → company card with a Found → Researched → Drafted → Approved track); review page in tabs (Edit / Preview & copy / Checks) | The problem was the design, not the tool; a React + API rewrite = days for the same features | React/Next.js frontend + FastAPI (full control, much more code); custom CSS injection (fragile across Streamlit versions) |
 | Tests (4) | pytest, offline: network blocked in `conftest.py`, LLM replies and HTTP answers faked with `monkeypatch` | Fast (2 s), free, same answer every run | Tests that call Groq (cost, flaky); `unittest` (more boilerplate) |
+| Frontend (5) | Next.js 16 (App Router) + TypeScript + Tailwind 3 in `web/`, pinned to the versions already in my npm cache | Streamlit can't be designed freely; I already know Next.js; makes it a full-stack project | Keep Streamlit; React + Vite (no server rendering); plain HTML + htmx |
+| API (5) | FastAPI in `job_scout/api.py`, only calls existing functions; bound to 127.0.0.1 | Typed request validation with Pydantic (already used), docs at `/docs` for free, tiny | Flask (no validation built in), Django (much bigger, own ORM) |
+| Long steps (5) | Background jobs: `POST` returns `202` + job id, the page polls `GET /api/jobs/{id}` every second | A 3-minute request would hit proxy timeouts and show nothing until the end; polling shows the live log | Synchronous request (simple, times out); Server-Sent Events / WebSockets (push, more code); a real queue (Celery/RQ + Redis) |
+| Job runner (5) | In-memory dict + `ThreadPoolExecutor(max_workers=1)`; same job twice = the running one is returned | One LLM budget (8k tokens/min) shared by all jobs; stdout capture is process-wide; double clicks don't spend quota twice | Several workers (would only fight over the rate limit); a jobs table (survives restarts) |
+| Browser → API (5) | Next.js **rewrite** proxies `/api/*` to FastAPI (same origin) | No CORS config, API never exposed to the browser directly | CORS headers on FastAPI (two origins, an allow-list to maintain) |
+| Rendering (5) | Server components fetch data (list, dossier, review); client components only for state/events (search sentence, filter, editor, job polling) | Less JavaScript shipped, no loading flash; data stays in the URL | Everything client-side with `useEffect` + fetch (loading flashes, more JS) |
+| SQLite in the API (5) | One connection per request (FastAPI dependency with `yield`), `check_same_thread=False` | FastAPI may open and use the connection in different worker threads; still never shared between requests | One global connection (unsafe across threads); an ORM (SQLAlchemy) |
+| Design (5) | "Letter-writing desk": cool airmail grey, navy ink, verdigris for actions, violet only for the approval postmark; Schibsted Grotesk for the tool, Literata (a book serif) for the letter; the search bar is a sentence | Specific to the subject, not a generic dashboard; one bold element (the postmark), the rest quiet | KPI number cards + indigo accent (the generic dashboard look) |
 
 ## Concepts and terms
 ### Working with Claude
@@ -157,6 +166,22 @@ Researching 50 companies + drafting 10 costs about $0.12-0.19 on a paid tier, or
 - **Theming through config, not CSS:** colours, corners and borders set once in `.streamlit/config.toml`; every page follows. Custom CSS would break when Streamlit changes its HTML.
 - **Cost vs throughput:** on the free tier the limit is tokens/minute and tokens/day, not dollars. Paying buys speed.
 
+### Phase 5: Next.js frontend
+- **REST:** URLs name *things* (`/api/drafts/searce.com`), HTTP verbs say what happens: `GET` reads, `PUT` replaces/saves, `POST` creates (here: starts a job). Status codes carry meaning: `202` accepted (work continues later), `404` no such thing, `409` conflict with current state (no research yet), `422` invalid request body.
+- **FastAPI:** a Python web framework: decorate a function with a URL; request bodies are Pydantic models, so bad input is rejected with a 422 before my code runs. Free interactive docs at `/docs`.
+- **Dependency injection (`Depends`):** an endpoint declares what it needs (`conn = Depends(get_conn)`) and FastAPI provides it; code after `yield` cleans up (closes the connection). Tests can swap it.
+- **Uvicorn / ASGI:** the server process that runs the FastAPI app (FastAPI is the app, uvicorn is the waiter carrying requests to it).
+- **Long-running jobs + polling:** don't hold a request open for minutes. Accept the work (`202` + id), run it in the background, let the client ask "done yet?" every second. Like a restaurant buzzer.
+- **Idempotent job start:** the same job twice while one is running returns the running one (protects the quota from double clicks).
+- **Proxy vs CORS:** browsers block a page from reading responses from *another origin* (scheme + host + port) unless that server sends CORS headers. A proxy (Next.js rewrite) makes the API look like the same origin, so the rule never applies.
+- **Server vs client components:** server components run on the Next.js server, can fetch data directly and ship no JS; client components (`"use client"`) run in the browser and are needed for state, effects and click handlers. Rule: server for reading, client for interacting.
+- **URL as state:** `?city=&industry=&open=` decides what the page shows, so refresh, back button and shared links all work.
+- **`router.refresh()`:** re-runs the server components for the current URL and merges the new HTML, keeping client state. Used after a job finishes.
+- **`loading.tsx` / `error.tsx`:** Next.js shows `loading` instantly while a server component waits (Suspense), and `error` when it throws (an error boundary).
+- **Design tokens:** colours, fonts and the type scale named once in `tailwind.config.ts`, used everywhere by name.
+- **`field-sizing: content`:** CSS that makes an input or textarea grow with its text (the search sentence, the letter body).
+- **Accessible name:** what a screen reader announces for a control; a `<label>` wrapping an input can produce a wrong one, `aria-label` sets it directly.
+
 ## Bugs and challenges solved
 - **Phase 0: `ImportError: DLL load failed ... An Application Control policy has blocked this file`.**
   Symptom: importing `anthropic` crashed inside `pydantic_core`. Process: the traceback ended at a native `.pyd`, so this was the OS refusing to load a binary, not a Python bug. Checked the registry: Windows **Smart App Control** is on (enforcing). Compared signatures: Python's own `_ssl.pyd` is `Valid`, `_pydantic_core...pyd` is `NotSigned`. Cause: Smart App Control blocks unsigned native code without good reputation. Fix: run Python inside **WSL2** (Ubuntu), where SAC doesn't apply, instead of turning off a security feature. Code stays in the Windows folder; the venv lives in Linux at `~/.venvs/job-scout`.
@@ -189,7 +214,12 @@ Researching 50 companies + drafting 10 costs about $0.12-0.19 on a paid tier, or
 - **Phase 4: the review page opened the wrong company.** Clicking "Write the draft" for Searce opened Codemancers (first in the list). Process: checked the data first (Searce WAS in the draftable list), so the bug was the hand-over between pages, not the database. Fix: put the company in the URL (`?domain=searce.com`) instead of session state. Also better: survives refresh and can be bookmarked.
 - **Phase 4: a first click "did nothing".** In browser testing the page had scrolled between my screenshot and the click, so it hit empty space. Lesson: click elements by reference, not by pixel position.
 
+- **Phase 5: re-checking an approved draft silently un-approved it (STAR story).** Situation: while turning the Streamlit review page into API endpoints, I copied each action's rules. Task: keep the same behaviour in the API. Action: Re-check calls `db.save_draft(...)` to store the new verdicts, and `save_draft` has `status="draft"` as its default, so re-judging the *same, unchanged* text reset an approved draft to draft. Also: saving an edit twice stacked "(stale: …) (stale: …)" on the LLM checks. Fix in the API: Re-check passes the current status through; the stale note is removed before being added again; a test saves twice and asserts one "stale". Lesson: a default argument is a hidden decision; when you reuse a function, check what its defaults do in the new place. (The Streamlit page still has both quirks.)
+- **Phase 5: browser testing at two widths found 5 layout bugs the type checker couldn't.** The letter's textarea scrolled inside a box (its height counted lines, not *wrapped* lines) → `field-sizing: content`; the search words were too wide (`size` counts characters, not pixels of a 44 px bold font) → same fix; at 375 px "Researched" and "Drafted" overlapped on the progress track; the postmark covered the subject; the big search sentence pushed the company below the fold. Plus one accessibility bug found by reading the accessibility tree: the subject input was announced as its own text, not "Subject". Lesson: check the real page at real sizes; screenshots and the accessibility tree find different bugs.
+- **Phase 5: the fit-score cache would have gone stale after a search.** The Streamlit cache key was "profile count + latest research time", so a new search (more companies) kept old scores. The API's key also includes the company count, latest `last_seen` and the CV file's modified time.
+
 ## What I'd improve next
+- Phase 5: jobs in a database table (survive restarts; history of what each run cost); Server-Sent Events instead of polling; generate the TypeScript types from FastAPI's OpenAPI schema; a login before this could ever leave localhost; Playwright end-to-end tests for the web flow; fix the two Streamlit quirks above (or retire Streamlit).
 - Phase 4: pass a `log` function into each pipeline step instead of capturing stdout (needed before >1 user); tests for the judge's code checks and context assembly; CI (GitHub Actions running pytest on every push); measure drafting's in/out token split; phone grounding that treats `080...` and `+91 80...` as the same number.
 - Phase 3: MMR (pick passages that are relevant AND different from each other); a different model as judge; keep draft history; ~~use the fit score to rank all companies before researching them~~ (done: `drafts rank`); fetch homepage meta descriptions for the 18 companies with none.
 - Phase 2b: hybrid (pipeline first, agent only when the profile is thin); give the agent the homepage at the start; check the final URL's domain after redirects (both sides followed hasura.io → promptql.io); retry a step once on malformed output in 2a too; run each company 3× to average out noise.

@@ -1,0 +1,57 @@
+# Handoff: Phase 5: Next.js frontend
+
+**Date:** 2026-12-16
+**Status:** done. Checked in the browser at 1440 px and 375 px on Searce: open → facts → edit + save → approve →
+reload (approval kept) → preview. Searce then restored via the API (status draft, original text); its 7 LLM checks
+now show "stale" until a Re-check (1 LLM call, not spent). 50 tests pass, `tsc` clean. Interview Q&A not run live
+(questions in `docs/interview-qa.md`, Phase 5). Nothing committed.
+
+## What was built
+- `job_scout/api.py`: FastAPI app, only calls existing functions. Endpoints: companies list (ranked, counts),
+  company dossier, draft review (GET), save edit (PUT: code checks re-run, LLM checks marked stale once, status → draft),
+  status (PUT, `Literal["draft","approved"]`), jobs: research / generate / recheck / search (POST → 202 + job),
+  `GET /api/jobs[/{id}]`. Jobs: in-memory dict, `ThreadPoolExecutor(max_workers=1)`, same kind+target while running
+  returns the existing job, log via a stdout line-catcher, cost = seconds, calls, tokens in/out. Fit scores cached
+  (key: profiles + companies + CV mtime). `python -m job_scout.api` binds 127.0.0.1:8000.
+- `db.connect(check_same_thread=...)`: new optional flag (default unchanged) for FastAPI's threads.
+- `tests/test_api.py`: 9 TestClient tests (temp DB, faked rank + drafter).
+- `web/`: Next.js 16.3.3, React 19.2.8, Tailwind 3.4.17, TS 5.9.3 (same as Siftly, installed from the npm cache).
+  `app/page.tsx` (server: search sentence, counts, list, dossier with track + next step), `app/drafts/[domain]/page.tsx`
+  (server) + `components/DraftDesk.tsx` (client: edit / preview + copy, save, re-check, rewrite, approve, postmark),
+  `components/useJob.ts` (POST then poll every 1 s; resumes a running job on reload), `JobStatus`, `Track`,
+  `CompanyList`, `SearchSentence`, `ResearchButton`, `Postmark`, `lib/api.ts` (types, fetch helpers, cost line).
+  `next.config.ts` rewrites `/api/*` → FastAPI. `next dev` generated `web/AGENTS.md` + `web/CLAUDE.md` (keep).
+- README (system diagram, run both servers), LEARNING_NOTES + interview-qa Phase 5, requirements (fastapi, uvicorn).
+
+## Decisions made (and why)
+| Decision | Chosen | Why | Alternatives considered |
+|---|---|---|---|
+| Long steps | 202 + job id + polling | Drafts take 1-3 min; proxy timeouts, live log | Sync request; SSE/WebSockets; Celery/RQ |
+| Workers | 1 | One 8k tokens/min budget; stdout capture is process-wide | Several workers |
+| Browser → API | Next.js rewrite proxy | Same origin, no CORS | CORS on FastAPI |
+| Rendering | Server components fetch, client only for state | Less JS, no loading flash, URL is the state | All client `useEffect` |
+| Design | Letter desk: airmail grey, navy ink, verdigris actions, violet postmark; Schibsted Grotesk + Literata | Subject-specific, one bold element | Generic dashboard cards |
+| Re-check | Keeps the approval | Same text; Streamlit resets it (default arg bug) | Mirror Streamlit |
+
+## How to run it
+```
+wsl -d Ubuntu --cd /mnt/c/Users/tashe/OneDrive/Documents/job-scout -- /home/tashe/.venvs/job-scout/bin/python -m job_scout.api
+cd web; npm run dev          # http://localhost:3000   (first time: npm install --prefer-offline)
+wsl -d Ubuntu --cd /mnt/c/Users/tashe/OneDrive/Documents/job-scout -- /home/tashe/.venvs/job-scout/bin/python -m pytest
+```
+Node runs on Windows (WSL has no Node). First page load ~10 s (MiniLM loads for ranking).
+
+## Known issues / shortcuts taken
+- Jobs live in memory (restart forgets them); no login (127.0.0.1 only).
+- Research / Rewrite / Re-check / Search jobs NOT run from the web UI (saves quota); covered by tests with fakes.
+- Copy button not clicked in testing (would overwrite the clipboard). `next build` not run (dev + tsc only).
+- Streamlit not re-opened in a browser; its only shared change is the backward-compatible `db.connect` flag.
+- Streamlit's Re-check still un-approves and its stale note stacks (fixed in the API only).
+- `.claude/launch.json` not created (side session can't write `.claude/`): add a "web" config if wanted.
+
+## Notes for the next session
+- Open items: review + approve the top-10 drafts (now in the web app); live mock interview (Phases 4 + 5).
+
+## Concepts learned this phase
+- REST verbs + status codes (202/404/409/422); FastAPI + Depends; long-running jobs + polling; proxy vs CORS;
+  server vs client components; URL as state; `router.refresh()`; design tokens. (full notes in LEARNING_NOTES.md)

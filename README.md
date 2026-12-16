@@ -7,9 +7,27 @@ Built as a learning project to understand LLM pipelines, scraping, RAG, agents a
 explain every part in an interview. Budget: $0 (Groq free tier, local embeddings).
 
 **Stack:** Python 3.12 · Groq `openai/gpt-oss-120b` via the `openai` SDK (any OpenAI-compatible provider) · Pydantic ·
-SQLite · Chroma + local MiniLM embeddings · requests + trafilatura + BeautifulSoup · Streamlit · pytest
+SQLite · Chroma + local MiniLM embeddings · requests + trafilatura + BeautifulSoup · FastAPI · Next.js 16 (App Router)
++ TypeScript + Tailwind · Streamlit (fallback UI) · pytest
 
-## Architecture
+## How the app is put together (Phase 5)
+
+```mermaid
+flowchart LR
+    B[Browser] -- "pages + /api/* (same origin)" --> N["Next.js :3000<br/>server components render pages<br/>client components: edit, poll jobs"]
+    N -- "rewrite /api/* (proxy)<br/>+ server-side fetch" --> A["FastAPI :8000 (127.0.0.1)<br/>job_scout/api.py<br/>calls existing functions only"]
+    A -- "quick reads/writes<br/>1 SQLite connection per request" --> DB[(SQLite)]
+    A -- "research / draft / re-check / search<br/>= background jobs, 1 worker" --> PIPE[Python pipeline<br/>Phases 1-3, unchanged]
+    PIPE --> DB
+    PIPE --> VDB[(Chroma)]
+    PIPE --> LLM[Groq LLM]
+    ST["Streamlit :8501 (fallback)"] --> PIPE
+```
+
+Long steps (research ~20 s, a draft 1-3 min) don't hold an HTTP request open: `POST` answers `202` with a job id at
+once, and the page polls `GET /api/jobs/{id}` every second, showing the live log and, at the end, time and tokens.
+
+## Pipeline
 
 ```mermaid
 flowchart LR
@@ -30,7 +48,7 @@ flowchart LR
         CTX[context: grounded facts<br/>+ RAG chunks per CV strength] --> W[LLM writer]
         W --> J[judge: 7 code checks<br/>+ 7 LLM checks]
         J -- fails --> W
-        J --> H[human review in Streamlit<br/>edit / approve / copy]
+        J --> H[human review in the web app<br/>edit / approve / copy]
     end
     S --> DB[(SQLite<br/>companies, pages,<br/>profiles, drafts)]
     DB --> C
@@ -64,12 +82,25 @@ cp .env.example .env      # then put your Groq key in .env (never committed)
 From PowerShell, every command is `wsl -d Ubuntu --cd /mnt/c/Users/tashe/OneDrive/Documents/job-scout -- /home/tashe/.venvs/job-scout/bin/python ...`.
 Below, `python` means that.
 
-**The app (one flow: search → companies → profile → draft):**
+**The web app (two servers, two terminals):**
+```bash
+# 1. The API, inside WSL (PowerShell: wsl -d Ubuntu --cd ... -- /home/tashe/.venvs/job-scout/bin/python -m job_scout.api)
+python -m job_scout.api            # http://127.0.0.1:8000, try the endpoints at /docs
+```
+```powershell
+# 2. The frontend, on Windows (Node 24; first time: npm install --prefer-offline)
+cd web; npm run dev                 # http://localhost:3000
+```
+Open http://localhost:3000. Companies page: the search sentence, companies ranked by fit, the selected company's
+facts and progress (Found → Researched → Drafted → Approved). Review page: edit the email, preview and copy it,
+checks split into code vs LLM, every fact with its source link. Each long step shows its time and token cost.
+The first page load takes ~10 s (the embedding model loads for fit ranking).
+
+**The Streamlit app (fallback, same pipeline):**
 ```bash
 python -m streamlit run job_scout/app.py --server.headless true --server.port 8501 --server.address 127.0.0.1
 ```
-Open http://localhost:8501. Page 1 *Find & research*: search, companies ranked by fit, research one.
-Page 2 *Review drafts*: write, judge, edit and approve the email. Each step shows its time and token cost.
+Open http://localhost:8501.
 
 **The same steps on the command line:**
 ```bash
@@ -85,7 +116,9 @@ python -m job_scout.drafts draft nilenso.com            # write + judge one draf
 ```bash
 python -m pytest
 ```
-They cover normalisation and dedupe, idempotent saves, the extraction schema and grounding check, and the retry rules.
+They cover normalisation and dedupe, idempotent saves, the extraction schema and grounding check, the retry rules,
+and the API (FastAPI `TestClient`: ranking order, edit rules, approval, background jobs). 50 tests, ~6 s.
+`cd web; npm run typecheck` type-checks the frontend.
 
 ## Cost
 One search + research 50 companies + draft 10 ≈ 405k tokens: **$0 but 2-3 days** on Groq's free tier,
@@ -101,3 +134,4 @@ One search + research 50 companies + draft 10 ≈ 405k tokens: **$0 but 2-3 days
 - Judge and writer are the same model (shared blind spots); a human reads every draft.
 - Fit ranking uses a one-line description: a sieve, not a decision.
 - Single-user local tool: the UI captures printed logs process-wide and binds to 127.0.0.1 only.
+- API jobs live in memory (a restart forgets them) and run one at a time; there is no login.

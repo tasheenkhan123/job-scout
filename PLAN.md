@@ -71,3 +71,13 @@
 - README with an architecture diagram
 - Cost estimate (e.g. what researching 50 companies costs)
 - Final `LEARNING_NOTES.md` + a full mock interview on the project
+
+### [x] Phase 5: Next.js frontend *(done 2026-12-16; Q&A in `docs/interview-qa.md`, not practised live yet)*
+**Goal:** a real web frontend (Next.js + TypeScript + Tailwind) over a small Python API, with the pipeline unchanged.
+- `job_scout/api.py`: FastAPI app that only calls existing functions (companies, profile, research, drafts, search)
+- Long steps (research ~20 s, drafting 1-3 min) run as background jobs the page polls
+- `web/`: companies page (search, ranked list, detail with progress track) + draft review page (edit, preview, checks, facts)
+- API calls go through a Next.js rewrite (same origin, no CORS)
+- Streamlit app kept as a fallback; API tests with FastAPI's TestClient (offline)
+- **Done when:** open a researched company → view facts → edit and save its draft → approve, at desktop and phone width.
+- **Concepts:** FastAPI, REST, proxy vs CORS, server vs client components, long-running jobs + polling
