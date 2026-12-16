@@ -100,6 +100,12 @@ Node runs on Windows (WSL has no Node). First page load ~10 s (MiniLM loads for 
   `networkingMode=mirrored` (WSL uses Windows' network; undo = delete the line + `wsl --shutdown`). Re-timed 133
   saved sites: median 15.7 s -> 0.7 s, dead 26/114 -> 4/133, total 182 s -> 47 s. Re-running the software search
   should bring back the lost companies. 60 tests pass. Checked at 1280 and 375 px with a live search.
+- Seventh round (her voice note: "too blank", sparkles look AI-made, numbered steps not wanted): the saved search card
+  (`SavedCard.tsx`) is now the one dark navy card: serif title, a next-step line ("103 still to research"), the 4 counts
+  on a route with stage icons (reached = filled tint, else hollow; violet only on Approved), faint postal wavy-line
+  texture, white "Open the list" button. Next up: no Sparkles, serif heading + plain sentence outside the list, rows
+  show an action verb by stage and a match ring (SVG) instead of a bare %. How it works: no numbers or boxes, icons on a
+  dashed route (across at lg, down on phones), last step "Send it yourself" filled. Checked at 1280 and 375 px.
 - Known rough edges: unresearched matches are guesses (said on the page); "Site not usable" companies still get a
   skill score (from the search's one-liner), unlike CV fit; the companies heading shows the city in lowercase.
 - The Impeccable skill (pbakaus/impeccable) is installed globally at her request; NOT used yet. Note: its audit and

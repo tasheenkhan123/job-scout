@@ -1,7 +1,16 @@
 import Link from "next/link";
-import { ChevronRight, Sparkles } from "lucide-react";
-import { type NextUp as Pick, serverGet } from "@/lib/api";
-import { Avatar, StagePill, matchPercent, nice } from "./ui";
+import { ChevronRight } from "lucide-react";
+import { type NextUp as Pick, type Stage, serverGet } from "@/lib/api";
+import { Avatar, matchPercent, nice } from "./ui";
+
+// What to do next with a company, by where it is. A verb you can act on beats a status you have to decode.
+const ACTION: Record<Stage, string> = {
+  found: "Research them",
+  unusable: "Check their site",
+  researched: "Write the email",
+  drafted: "Review the draft",
+  approved: "Send it",
+};
 
 /**
  * "Next up": your 3 best matches that aren't approved yet, across every saved search.
@@ -18,20 +27,14 @@ export async function NextUp() {
   if (picks.length === 0) return null;
 
   return (
-    <section aria-labelledby="next-up" className="rounded-xl border border-rule bg-sheet">
-      <header className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-rule px-5 py-3.5">
-        <Sparkles size={16} aria-hidden className="text-verdigris" />
-        <h2 id="next-up" className="whitespace-nowrap font-bold">
-          Next up
-        </h2>
-        <span className="basis-full text-sm text-pencil sm:basis-auto">Best matches with your CV, not approved yet</span>
-      </header>
-      <ul>
+    <section aria-labelledby="next-up">
+      <SectionHead />
+      <ul className="mt-4 divide-y divide-rule overflow-hidden rounded-xl border border-rule bg-sheet shadow-card">
         {picks.map((c) => (
-          <li key={c.domain} className="border-b border-rule last:border-b-0">
+          <li key={c.domain}>
             <Link
               href={`/companies/${encodeURIComponent(c.domain)}`}
-              className="group flex items-center gap-3 px-5 py-3 transition-colors hover:bg-paper/60"
+              className="group flex items-center gap-4 px-5 py-4 transition-colors hover:bg-paper/60"
             >
               <Avatar name={c.name} />
               <span className="min-w-0 flex-1">
@@ -40,11 +43,9 @@ export async function NextUp() {
                   {nice(c.industry)} in {nice(c.city)}
                 </span>
               </span>
-              <span className="hidden sm:block">
-                <StagePill stage={c.stage} />
-              </span>
-              <span className="w-12 text-right text-sm font-bold tabular-nums">{matchPercent(c.fit)}%</span>
-              <ChevronRight size={18} aria-hidden className="shrink-0 text-rule transition-colors group-hover:text-ink" />
+              <span className="hidden text-sm font-semibold text-verdigris sm:block">{ACTION[c.stage]}</span>
+              <MatchRing percent={matchPercent(c.fit)} />
+              <ChevronRight size={18} aria-hidden className="shrink-0 text-pencil/50 transition-colors group-hover:text-ink" />
             </Link>
           </li>
         ))}
@@ -53,12 +54,50 @@ export async function NextUp() {
   );
 }
 
-/** What the card looks like while it streams in: the same frame, so nothing jumps when it arrives. */
+function SectionHead() {
+  return (
+    <div>
+      <h2 id="next-up" className="font-letter text-xl font-semibold">
+        Next up
+      </h2>
+      <p className="mt-0.5 text-sm text-pencil">The companies closest to your CV that you haven&apos;t approved yet.</p>
+    </div>
+  );
+}
+
+/** The match % as a ring that fills up: you see "almost full" before you read the number. */
+function MatchRing({ percent }: { percent: number }) {
+  const r = 18;
+  const around = 2 * Math.PI * r;
+  return (
+    <span className="relative flex h-12 w-12 shrink-0 items-center justify-center" role="img" aria-label={`${percent}% match with your CV`}>
+      <svg viewBox="0 0 44 44" className="absolute inset-0 -rotate-90" aria-hidden>
+        <circle cx="22" cy="22" r={r} fill="none" strokeWidth="4" className="stroke-verdigris-soft" />
+        <circle
+          cx="22"
+          cy="22"
+          r={r}
+          fill="none"
+          strokeWidth="4"
+          strokeLinecap="round"
+          strokeDasharray={`${(percent / 100) * around} ${around}`}
+          className="stroke-verdigris"
+        />
+      </svg>
+      <span aria-hidden className="text-xs font-bold tabular-nums">
+        {percent}
+        <span className="text-[0.625rem] text-pencil">%</span>
+      </span>
+    </span>
+  );
+}
+
+/** What the section looks like while it streams in: the same heading, so nothing jumps when it arrives. */
 export function NextUpSkeleton() {
   return (
-    <div className="rounded-xl border border-rule bg-sheet px-5 py-4" aria-busy="true">
-      <p className="font-bold">Next up</p>
-      <p className="mt-1 text-sm text-pencil">Finding your best matches…</p>
-    </div>
+    <section aria-busy="true">
+      <SectionHead />
+      <div className="mt-4 rounded-xl border border-rule bg-sheet px-5 py-6 text-sm text-pencil shadow-card">Finding your best matches…</div>
+    </section>
   );
 }
