@@ -12,16 +12,13 @@ const STEPS: [LucideIcon, string, string][] = [
 export function HowItWorks() {
   return (
     <section aria-labelledby="how-it-works">
-      <h2 id="how-it-works" className="text-sm font-semibold text-pencil">
+      {/* Same heading as "Next up", and the same card as its list (full rule border, white): one card style. */}
+      <h2 id="how-it-works" className="text-xl font-bold tracking-tight">
         How it works
       </h2>
-      <ol className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <ol className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {STEPS.map(([Icon, title, text], n) => (
-          <li key={title} className="relative overflow-hidden rounded-xl border border-rule/70 bg-sheet p-4 shadow-card">
-            {/* The step number, big and faint in the corner: a page number on the letter, not a badge to read. */}
-            <span aria-hidden className="absolute right-3 top-1 font-letter text-4xl text-rule">
-              {n + 1}
-            </span>
+          <li key={title} className="rounded-xl border border-rule bg-sheet p-4 shadow-card">
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-verdigris-soft text-verdigris">
               <Icon size={17} aria-hidden />
             </span>

@@ -72,10 +72,11 @@ export function SearchSentence({
   return (
     <form onSubmit={show}>
       {/* The sentence is now just a read-out of the two dropdowns: one place to change things, not two. */}
-      {/* Two tones, like the "Job Scout" logo: the sentence in ink, the city in verdigris. Only colour, no
-          highlighter behind it (she found the swipe distracting; a coloured word that matches the logo is fine). */}
+      {/* Two tones, like the "Job Scout" logo: the fixed words in ink, the two words you pick (industry and
+          city) in verdigris, so they change colour-for-colour with the dropdowns. Only colour, no highlighter
+          behind it (she found the swipe distracting; coloured words that match the logo are fine). */}
       <h1 className="text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
-        Small {industryN ? inSentence(industryN) : "…"} companies in{" "}
+        Small <span className="text-verdigris">{industryN ? inSentence(industryN) : "…"}</span> companies in{" "}
         <span className="text-verdigris">{cityN ? nice(cityN) : "…"}</span>
       </h1>
 

@@ -33,7 +33,8 @@ export function SavedCard({ s, label, skills = [] }: { s: SavedSearch; label: st
     >
 
       <div className="relative">
-        <h2 className="font-letter text-2xl font-semibold sm:text-3xl">{label}</h2>
+        {/* Same bold grotesk as the page headline: one heading font on the tool screens (serif is for the letter). */}
+        <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">{label}</h2>
         <p className="mt-1 text-sm text-ink/70">
           Searched {new Date(s.last_seen).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}. {nextLine}.
           {skills.length > 0 && ` Opens ranked by your ${skills.length === 1 ? "skill" : `${skills.length} skills`}.`}

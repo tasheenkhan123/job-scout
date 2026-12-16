@@ -57,7 +57,7 @@ export async function NextUp() {
 function SectionHead() {
   return (
     <div>
-      <h2 id="next-up" className="font-letter text-xl font-semibold">
+      <h2 id="next-up" className="text-xl font-bold tracking-tight">
         Next up
       </h2>
       <p className="mt-0.5 text-sm text-pencil">The companies closest to your CV that you haven&apos;t approved yet.</p>

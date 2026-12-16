@@ -124,8 +124,10 @@ Node runs on Windows (WSL has no Node). First page load ~10 s (MiniLM loads for 
 - Tenth round (look): headline two-tone like the logo (city in verdigris, `SearchSentence.tsx`; reverses the old
   "no coloured words" rule). Mouse pointer = paper plane (her pick of 5): SVG data URL on `html` in globals.css,
   hotspot 3 3 (the tip), `auto` fallback; links/buttons/selects/checkboxes keep the hand, text boxes the I-beam.
-  Buttons re-checked on a fresh load (React attached). Page direction (A now / B clean white / C clean + notebook,
-  I recommend B) shown as a picture, waiting on her pick. Checked at 1280 and 375 px; tsc clean.
+  Buttons re-checked on a fresh load (React attached). Then: BOTH picked words green (industry + city). Page = her
+  pick "C, cleaned up + notebook": notebook kept; one heading font on tool screens (SavedCard title, Next up, How it
+  works all bold grotesk; serif Literata only on the letter); one card style (How it works = same full `rule` border
+  as the Next up list; faint big step numbers removed). Checked at 1280 and 375 px; tsc clean.
   Not seen: the running card at 375 px (done line checked; a second search would spend LLM calls).
 - Known rough edges: unresearched matches are guesses (said on the page); "Site not usable" companies still get a
   skill score (from the search's one-liner), unlike CV fit; the companies heading shows the city in lowercase.
