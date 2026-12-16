@@ -17,7 +17,9 @@ import {
 import { ResearchButton } from "@/components/ResearchButton";
 import { Track } from "@/components/Track";
 import { Avatar, Pill, Trail, companiesHref, matchPercent, sizeLabel } from "@/components/ui";
-import { ApiError, type Dossier, type Fact, domainOf, serverGet } from "@/lib/api";
+import { ApiError, type Dossier, type Fact, domainOf } from "@/lib/api";
+import { DEMO } from "@/lib/demo";
+import { serverGet } from "@/lib/server";
 
 // Screen 3: one company. Server component: the dossier is fetched on the server; only the
 // Research button (which starts and follows a job) runs in the browser.
@@ -147,7 +149,9 @@ export default async function CompanyPage({ params }: { params: Promise<{ domain
           <NextStep d={d} />
           {p && (
             <Card icon={AtSign} title="Who to write to">
-              {own.length ? (
+              {DEMO ? (
+                <p className="text-sm text-pencil">Contact addresses are left out of this demo.</p>
+              ) : own.length ? (
                 <ul className="space-y-1">
                   {own.map((e) => (
                     <li key={e.value} className="font-semibold">
@@ -175,6 +179,19 @@ function NextStep({ d }: { d: Dossier }) {
         <h2 className="font-bold">Next: research it</h2>
         <p className="mb-4 mt-1 text-sm text-pencil">Collect facts from their website, each with a source you can check.</p>
         <ResearchButton domain={domain} again={d.stage === "unusable"} primary />
+      </section>
+    );
+  }
+  if (DEMO) {
+    // No link to the draft screen: her letters quote her CV, so they stay on her laptop.
+    const step = d.stage === "researched" ? "Next: write the email" : d.stage === "approved" ? "Email approved" : "Email drafted";
+    return (
+      <section className="rounded-xl border-2 border-verdigris/30 bg-sheet p-5">
+        <h2 className="font-bold">{step}</h2>
+        <p className="mt-1 text-sm text-pencil">Drafts are private in this demo. In the local app, an LLM writes the email from these facts and checks it.</p>
+        <div className="mt-5 border-t border-rule pt-4">
+          <ResearchButton domain={domain} again primary={false} />
+        </div>
       </section>
     );
   }

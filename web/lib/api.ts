@@ -111,21 +111,13 @@ export type Job = {
   started: number | null; // unix seconds, when it began running (the search timer counts from here)
 };
 
-/** Server components call FastAPI directly (server to server); only the browser goes through the proxy. */
-const API_URL = process.env.API_URL ?? "http://127.0.0.1:8000";
-
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
   }
 }
 
-export async function serverGet<T>(path: string): Promise<T> {
-  // no-store: this data changes whenever a job finishes, so never serve a cached copy.
-  const res = await fetch(`${API_URL}${path}`, { cache: "no-store" });
-  if (!res.ok) throw new ApiError(res.status, await detail(res));
-  return res.json();
-}
+// serverGet (server components reading data) lives in lib/server.ts, so the demo snapshot stays on the server.
 
 /** Browser-side calls: a relative URL, so they go to this Next.js server and through the rewrite. */
 export async function send<T>(method: "POST" | "PUT", path: string, body?: unknown): Promise<T> {
@@ -138,7 +130,7 @@ export async function send<T>(method: "POST" | "PUT", path: string, body?: unkno
   return res.json();
 }
 
-async function detail(res: Response): Promise<string> {
+export async function detail(res: Response): Promise<string> {
   try {
     const data = await res.json();
     return typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail);

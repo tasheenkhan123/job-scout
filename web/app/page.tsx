@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import { HowItWorks } from "@/components/HowItWorks";
 import { NextUp, NextUpSkeleton } from "@/components/NextUp";
 import { SearchSentence } from "@/components/SearchSentence";
-import { type SavedSearch, type Skill, serverGet } from "@/lib/api";
+import { type SavedSearch, type Skill } from "@/lib/api";
+import { serverGet } from "@/lib/server";
 
 type Params = { city?: string; industry?: string; skills?: string };
 

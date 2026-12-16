@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Job, send } from "@/lib/api";
+import { DEMO } from "@/lib/demo";
 
 const POLL_MS = 1000;
 const active = (j: Job | null) => j?.state === "queued" || j?.state === "running";
@@ -23,6 +24,7 @@ export function useJob(kind: Job["kind"], target: string, onDone: (job: Job) => 
   onDoneRef.current = onDone; // always call the latest callback without restarting the polling
 
   useEffect(() => {
+    if (DEMO) return; // no backend in the public demo, so no jobs to pick up
     let cancelled = false;
     fetch("/api/jobs")
       .then((r) => (r.ok ? r.json() : []))
@@ -53,6 +55,7 @@ export function useJob(kind: Job["kind"], target: string, onDone: (job: Job) => 
   }, [job]);
 
   const start = useCallback(async (path: string, body?: unknown) => {
+    if (DEMO) return; // a second lock behind the disabled buttons: the demo never starts a paid job
     setStartError(null);
     try {
       setJob(await send<Job>("POST", path, body));

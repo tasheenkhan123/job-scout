@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { CompanyList } from "@/components/CompanyList";
 import { Trail } from "@/components/ui";
-import { type CompanyList as List, serverGet } from "@/lib/api";
+import { type CompanyList as List } from "@/lib/api";
+import { serverGet } from "@/lib/server";
 
 // Screen 2: the companies saved for one search, best fit first. The search words live in the URL
 // (/companies?city=bengaluru&industry=software&skills=python,java), so a refresh or the back button shows

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { type NextUp as Pick, type Stage, serverGet } from "@/lib/api";
+import { type NextUp as Pick, type Stage } from "@/lib/api";
+import { serverGet } from "@/lib/server";
 import { Avatar, matchPercent, nice } from "./ui";
 
 // What to do next with a company, by where it is. A verb you can act on beats a status you have to decode.

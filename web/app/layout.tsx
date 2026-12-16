@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Literata, Schibsted_Grotesk } from "next/font/google";
 import Link from "next/link";
+import { DEMO } from "@/lib/demo";
 import "./globals.css";
 
 // next/font downloads the fonts once and serves them from this app (no request to Google from the
@@ -29,6 +30,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               </span>
             </Link>
             <p className="mt-1.5 text-sm text-pencil">Find small companies. Learn what they do. Write to them yourself.</p>
+            {DEMO && (
+              <p className="mt-3 inline-block rounded-full bg-verdigris-soft px-3 py-1 text-xs font-semibold text-verdigris">
+                Read-only demo with saved data: searching and writing need the local app.
+              </p>
+            )}
           </div>
         </header>
         <main className="mx-auto max-w-6xl px-5 pb-16 sm:px-8">{children}</main>

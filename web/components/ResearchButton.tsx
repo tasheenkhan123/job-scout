@@ -2,6 +2,7 @@
 
 import { FileSearch } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { DEMO, DEMO_NOTE } from "@/lib/demo";
 import { JobStatus } from "./JobStatus";
 import { useJob } from "./useJob";
 
@@ -14,12 +15,13 @@ export function ResearchButton({ domain, again, primary }: { domain: string; aga
     <div className="w-full">
       <button
         className={primary ? "btn-primary" : "btn-quiet"}
-        disabled={research.running}
+        disabled={DEMO || research.running}
         onClick={() => research.start(`/api/companies/${encodeURIComponent(domain)}/research`)}
       >
         <FileSearch size={16} aria-hidden />
         {research.running ? "Researching…" : again ? "Research again" : "Research this company"}
       </button>
+      {DEMO && <p className="mt-2 text-xs text-pencil">{DEMO_NOTE}: research calls an LLM.</p>}
       <JobStatus job={research.job} startError={research.startError} />
     </div>
   );

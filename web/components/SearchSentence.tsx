@@ -4,6 +4,7 @@ import { ChevronDown, Globe, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { type SavedSearch, type Skill } from "@/lib/api";
+import { DEMO, DEMO_NOTE } from "@/lib/demo";
 import { SavedCard } from "./SavedCard";
 import { SkillsPicker } from "./SkillsPicker";
 import { companiesHref, inSentence, nice } from "./ui";
@@ -59,7 +60,7 @@ export function SearchSentence({
   }, [cityN, industryN, picked]);
 
   // One function for the button AND for Enter in a typed box, so both do exactly the same thing.
-  const canSearch = !search.running && !!cityN && !!industryN;
+  const canSearch = !DEMO && !search.running && !!cityN && !!industryN;
   function runSearch() {
     if (canSearch) search.start("/api/searches", { city: cityN, industry: industryN });
   }
@@ -85,9 +86,10 @@ export function SearchSentence({
       <div className="mt-6 grid max-w-4xl gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.4fr]">
         <Picker label="Industry" value={i} onChange={setI} onEnter={runSearch} used={usedIndustries} ideas={IDEA_INDUSTRIES} placeholder="e.g. robotics, then Enter" />
         <Picker label="City" value={c} onChange={setC} onEnter={runSearch} used={usedCities} ideas={IDEA_CITIES} placeholder="e.g. mumbai, then Enter" />
-        <div className="sm:col-span-2 lg:col-span-1">
+        {/* <fieldset disabled> is plain HTML: it switches off every button and box inside it at once. */}
+        <fieldset disabled={DEMO} className="min-w-0 disabled:opacity-50 sm:col-span-2 lg:col-span-1">
           <SkillsPicker options={skillOptions} value={picked} onChange={setPicked} />
-        </div>
+        </fieldset>
         <button
           type="button"
           className="btn-primary w-full rounded-lg py-3 text-base shadow-sheet"
@@ -98,6 +100,11 @@ export function SearchSentence({
           {search.running ? "Searching the web…" : match ? "Search the web for more" : "Search the web"}
         </button>
       </div>
+      {DEMO && (
+        <p className="mt-3 max-w-4xl text-sm text-pencil">
+          {DEMO_NOTE}: searching the web calls an LLM, and ranking by skills runs a model on the laptop. Pick a saved search below.
+        </p>
+      )}
       <JobStatus job={search.job} startError={search.startError} />
 
       {/* Only the search you picked: its card opens the company list. Not searched yet = an empty card. */}
@@ -111,7 +118,9 @@ export function SearchSentence({
               <p className="font-bold">
                 {nice(industryN)} in {nice(cityN)}: not searched yet
               </p>
-              <p className="mt-1 text-sm text-pencil">Press “Search the web” to find companies for it.</p>
+              <p className="mt-1 text-sm text-pencil">
+                {DEMO ? "This demo only has the saved searches. Pick one from the dropdowns." : "Press “Search the web” to find companies for it."}
+              </p>
             </div>
           )
         )}
